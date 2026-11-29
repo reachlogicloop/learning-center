@@ -71,7 +71,11 @@ async function dashboard(p){
    const finishedUnit=teacher?assignedStudents.length>0&&assignedStudents.every(s=>completed(record(s.id,u.id))):completed(record(p.id,u.id));
    const title=element('strong','lesson-title'+(finishedUnit?' completed':''),u.title);
    if(finishedUnit){const mark=element('span','completed-mark','✓ ');mark.setAttribute('aria-hidden','true');title.prepend(mark)}
-   row.append(title);
+   const lessonHeading=element('div','lesson-title-row');lessonHeading.append(title);
+   if(teacher&&typeof u.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)){
+    const preview=element('a','lesson-link teacher-preview-link','Preview lesson ↗');preview.href=u.path+'?preview=1';preview.target='_blank';preview.rel='noopener noreferrer';preview.setAttribute('aria-label','Preview '+u.title+' in a new tab (progress not saved)');lessonHeading.append(preview)
+   }
+   row.append(lessonHeading);
    if(teacher){
     for(const s of students){
      const rec=record(s.id,u.id),studentDone=completed(rec);

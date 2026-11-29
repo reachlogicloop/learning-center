@@ -1,5 +1,6 @@
 const ctx=window.lessonContext;let data=ctx.initial||{done:[],attempts:[],seconds:0};let pending=Promise.resolve(),resetDetected=false;
 function save(){
+ if(ctx.preview){update();return Promise.resolve(true)}
  if(resetDetected)return Promise.resolve(false);
  const payload=JSON.parse(JSON.stringify(data));
  pending=pending.catch(()=>{}).then(async()=>{
