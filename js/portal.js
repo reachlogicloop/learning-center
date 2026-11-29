@@ -24,7 +24,14 @@ function login(role='student'){
   finally{btn.disabled=false}
  };
 }
-function stats(p){if(!p)return 'Not started';const d=p.payload||{},a=(d.attempts||[]).filter(x=>x.stage===5).at(-1),v=(d.attempts||[]).filter(x=>x.stage===1).at(-1);return (d.done?.length===7?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Vocabulary '+(v?v.score+'/'+v.total:'—')+' · Assessment '+(a?a.score+'/'+a.total:'—')}
+const moduleThemes={1:['safety','🛡️'],2:['math','🧮'],3:['daily','🏠'],4:['cooking','🍴'],5:['social','💬'],6:['piano','🎹'],7:['chess','♟️'],8:['wellness','🌿']};
+function hasProgress(p){const d=p?.payload||{};return !!((d.seconds||0)>0||(d.done||[]).length||(d.attempts||[]).length)}
+function completed(p){const done=p?.payload?.done;return Array.isArray(done)&&[0,1,2,3,4,5,6].every(i=>done.includes(i))}
+function stats(p){if(!hasProgress(p))return 'Not started';const d=p.payload||{},a=(d.attempts||[]).filter(x=>x.stage===5).at(-1),v=(d.attempts||[]).filter(x=>x.stage===1).at(-1);return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Vocabulary '+(v?v.score+'/'+v.total:'—')+' · Assessment '+(a?a.score+'/'+a.total:'—')}
+const openModules=new Map();
+function getOpenModules(key){if(openModules.has(key))return openModules.get(key);try{const stored=JSON.parse(sessionStorage.getItem(key));if(Array.isArray(stored)){openModules.set(key,stored);return stored}}catch{}return null}
+function rememberOpenModules(key,target){const ids=Array.from(target.querySelectorAll('details.module-card')).filter(x=>x.open).map(x=>x.dataset.moduleId);openModules.set(key,ids);try{sessionStorage.setItem(key,JSON.stringify(ids))}catch{}}
+function element(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node}
 async function dashboard(p){
  const teacher=p.role==='teacher';
  const [modules,units,assignments,progress,students]=await Promise.all([
@@ -32,23 +39,61 @@ async function dashboard(p){
   query(db.from('assignments').select('*')),query(db.from('progress').select('*')),
   teacher?query(db.from('profiles').select('id,name').eq('role','student')):Promise.resolve([])
  ]);
- shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+'<div id="modules"></div>');
+ const assigned=new Set(assignments.map(a=>a.student_id+':'+a.unit_id));
+ const records=new Map(progress.map(r=>[r.student_id+':'+r.unit_id,r]));
+ const assignedTo=(sid,uid)=>assigned.has(sid+':'+uid);
+ const record=(sid,uid)=>records.get(sid+':'+uid);
+ shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+'<div class="dashboard-intro"><h3>My Learning Center</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
  const act=f=>async e=>{try{await f(e);await dashboard(p)}catch(err){message('Unable to save. Please try again.')}};
  document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}login()};
  if(teacher)document.getElementById('add').onsubmit=act(async e=>{e.preventDefault();const name=document.getElementById('module').value.trim();if(name)await query(db.from('modules').insert({name}))});
- const target=document.getElementById('modules');
+ const target=document.getElementById('modules'),stateKey='learning-center:open-modules:'+p.id,openIds=getOpenModules(stateKey);
  for(const m of modules){
-  const list=units.filter(u=>u.module_id===m.id&&(teacher||assignments.some(a=>a.unit_id===u.id&&a.student_id===p.id)));
+  const list=units.filter(u=>u.module_id===m.id&&(teacher||assignedTo(p.id,u.id)));
   if(!teacher&&!list.length)continue;
-  const box=document.createElement('article');box.innerHTML='<h3>'+esc(m.name)+'</h3>';
-  if(teacher){const b=document.createElement('button');b.className='secondary';b.textContent='Rename module';b.onclick=act(async()=>{const name=prompt('Module name',m.name)?.trim();if(name)await query(db.from('modules').update({name}).eq('id',m.id))});box.append(b)}
+  const [theme,icon]=moduleThemes[m.id]||['default','📘'];
+  const box=element('details','module-card');box.dataset.theme=theme;box.dataset.moduleId=String(m.id);
+  box.open=openIds===null?target.children.length===0:openIds.includes(String(m.id));
+  const summary=element('summary','module-heading');
+  const symbol=element('span','module-icon',icon);symbol.setAttribute('aria-hidden','true');
+  const heading=element('span','module-heading-text');heading.append(element('span','module-name',m.name));
+  let finished=0,assignedCount=0;
+  if(teacher){for(const u of list)for(const s of students)if(assignedTo(s.id,u.id)){assignedCount++;if(completed(record(s.id,u.id)))finished++}}
+  else finished=list.filter(u=>completed(record(p.id,u.id))).length;
+  const countText=list.length+' '+(list.length===1?'unit':'units')+(teacher?' · '+assignedCount+' assigned · '+finished+' completed':' · '+finished+' completed');
+  heading.append(element('span','module-count',countText));
+  const chevron=element('span','module-chevron','›');chevron.setAttribute('aria-hidden','true');summary.append(symbol,heading,chevron);box.append(summary);
+  const body=element('div','module-body');box.append(body);
+  if(teacher){const b=element('button','secondary module-rename','Rename module');b.type='button';b.onclick=act(async()=>{const name=prompt('Module name',m.name)?.trim();if(name)await query(db.from('modules').update({name}).eq('id',m.id))});body.append(b)}
   for(const u of list){
-   const row=document.createElement('div');row.className='row';const title=document.createElement('strong');title.textContent=u.title;row.append(title);
-   if(teacher){for(const s of students){const label=document.createElement('label'), check=document.createElement('input');check.type='checkbox';check.checked=assignments.some(a=>a.student_id===s.id&&a.unit_id===u.id);label.append(check,document.createTextNode(' '+s.name));row.append(label);check.onchange=async()=>{const checked=check.checked;check.disabled=true;try{if(checked)await query(db.from('assignments').insert({student_id:s.id,unit_id:u.id}));else await query(db.from('assignments').delete().eq('student_id',s.id).eq('unit_id',u.id));await dashboard(p)}catch(err){check.checked=!checked;check.disabled=false;message('Unable to update assignment.')}};const detail=document.createElement('small');detail.textContent=stats(progress.find(x=>x.student_id===s.id&&x.unit_id===u.id));row.append(detail)}}
-   else {const detail=document.createElement('small');detail.textContent=stats(progress.find(x=>x.student_id===p.id&&x.unit_id===u.id));row.append(detail);if(typeof u.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)){const link=document.createElement('a');link.href=u.path;link.textContent='Open lesson';row.append(link)}}
-   box.append(row);
+   const row=element('div','lesson-row');
+   const assignedStudents=teacher?students.filter(s=>assignedTo(s.id,u.id)):[];
+   const finishedUnit=teacher?assignedStudents.length>0&&assignedStudents.every(s=>completed(record(s.id,u.id))):completed(record(p.id,u.id));
+   const title=element('strong','lesson-title'+(finishedUnit?' completed':''),u.title);
+   if(finishedUnit){const mark=element('span','completed-mark','✓ ');mark.setAttribute('aria-hidden','true');title.prepend(mark)}
+   row.append(title);
+   if(teacher){
+    for(const s of students){
+     const rec=record(s.id,u.id),studentDone=completed(rec);
+     const line=element('div','student-control'),label=element('label','assignment-label'+(studentDone?' completed':''));
+     const check=document.createElement('input');check.type='checkbox';check.checked=assignedTo(s.id,u.id);check.setAttribute('aria-label','Assign '+u.title+' to '+s.name);
+     label.append(check,document.createTextNode(' '+s.name));line.append(label);
+     check.onchange=async()=>{const checked=check.checked;check.disabled=true;try{if(checked)await query(db.from('assignments').insert({student_id:s.id,unit_id:u.id}));else await query(db.from('assignments').delete().eq('student_id',s.id).eq('unit_id',u.id));await dashboard(p)}catch(err){check.checked=!checked;check.disabled=false;message('Unable to update assignment.')}};
+     line.append(element('small','lesson-status'+(studentDone?' completed':''),stats(rec)));
+     const reset=element('button','secondary reset-progress','↻ Reset progress');reset.type='button';reset.disabled=!hasProgress(rec);
+     reset.setAttribute('aria-label','Reset progress for '+s.name+' on '+u.title);
+     reset.onclick=async()=>{if(!confirm('Reset '+s.name+'’s progress for "'+u.title+'"? All steps, scores, stars and time for this lesson will be cleared. The assignment will remain unchanged.'))return;reset.disabled=true;try{const changed=await query(db.rpc('reset_lesson_progress',{p_student_id:s.id,p_unit_id:u.id}));if(changed!==true)throw Error('No progress to reset');await dashboard(p);message('Lesson progress reset.')}catch(err){reset.disabled=false;message('Unable to reset progress. Please refresh and try again.')}};
+     line.append(reset);row.append(line);
+    }
+    if(!students.length)row.append(element('small','lesson-status','No students yet.'));
+   }else{
+    const rec=record(p.id,u.id),line=element('div','student-lesson-actions');line.append(element('small','lesson-status'+(finishedUnit?' completed':''),stats(rec)));
+    if(typeof u.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)){const link=element('a','lesson-link',finishedUnit?'Review lesson':'Open lesson');link.href=u.path;line.append(link)}row.append(line);
+   }
+   body.append(row);
   }
-  if(!list.length)box.append('No lessons yet.');target.append(box);
+  if(!list.length)body.append(element('p','empty-module','No lessons yet.'));
+  target.append(box);box.addEventListener('toggle',()=>{if(box.isConnected)rememberOpenModules(stateKey,target)});
  }
  if(!target.children.length)target.textContent='No assigned lessons yet.';
 }
