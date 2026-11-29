@@ -2,6 +2,7 @@ const ctx=window.lessonContext;let data=ctx.initial||{done:[],attempts:[],second
 function save(){
  if(ctx.preview){update();return Promise.resolve(true)}
  if(resetDetected)return Promise.resolve(false);
+ data.lastAccess=new Date().toISOString();
  const payload=JSON.parse(JSON.stringify(data));
  pending=pending.catch(()=>{}).then(async()=>{
   if(resetDetected)return false;

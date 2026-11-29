@@ -24,7 +24,7 @@ function login(role='student'){
   finally{btn.disabled=false}
  };
 }
-const moduleThemes={1:['safety','🛡️'],2:['math','🧮'],3:['daily','🏠'],4:['cooking','🍴'],5:['social','💬'],6:['piano','🎹'],7:['chess','♟️'],8:['wellness','🌿']};
+const moduleThemes={1:['safety','🛡️'],2:['math','🧮'],3:['daily','🏠'],4:['cooking','🍴'],5:['social','💬'],6:['piano','🎹'],7:['chess','♟️'],8:['wellness','🌿'],9:['technology','💻']};
 function hasProgress(p){const d=p?.payload||{};return !!((d.seconds||0)>0||(d.done||[]).length||(d.attempts||[]).length)}
 function completed(p){const d=p?.payload;if(d?.piano)return !!d.piano.finished&&Array.isArray(d.piano.solved)&&d.piano.solved.length>=10;if(d?.chess)return !!d.chess.finished&&Array.isArray(d.chess.solved)&&d.chess.solved.length>=10;const done=d?.done;return Array.isArray(done)&&[0,1,2,3,4,5,6].every(i=>done.includes(i))}
 function stats(p){if(!hasProgress(p))return 'Not started';const d=p.payload||{},a=(d.attempts||[]).filter(x=>x.stage===5).at(-1),v=(d.attempts||[]).filter(x=>x.stage===1).at(-1);if(d.piano){const solved=Array.isArray(d.piano.solved)?d.piano.solved:[];return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Exercises '+solved.length+'/10 · First try '+solved.filter(x=>x.firstTry).length+'/10'}if(d.chess){const solved=Array.isArray(d.chess.solved)?d.chess.solved:[];return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Puzzles '+solved.length+'/10 · First try '+solved.filter(x=>x.firstTry).length+'/10'}return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Vocabulary '+(v?v.score+'/'+v.total:'—')+' · Assessment '+(a?a.score+'/'+a.total:'—')}
@@ -39,21 +39,24 @@ async function dashboard(p){
   query(db.from('assignments').select('*')),query(db.from('progress').select('*')),
   teacher?query(db.from('profiles').select('id,name').eq('role','student')):Promise.resolve([])
  ]);
+ let plan=null,routines=[],planError=false;
+ try{if(teacher)routines=await query(db.from('learning_routines').select('*'));else plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true}
  const assigned=new Set(assignments.map(a=>a.student_id+':'+a.unit_id));
  const records=new Map(progress.map(r=>[r.student_id+':'+r.unit_id,r]));
  const assignedTo=(sid,uid)=>assigned.has(sid+':'+uid);
  const record=(sid,uid)=>records.get(sid+':'+uid);
- shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+'<div class="dashboard-intro"><h3>My Learning Center</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
+ shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+'<div id="learningPlan"></div><div class="dashboard-intro"><h3>'+(teacher?'My Learning Center':'All My Modules')+'</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
  const act=f=>async e=>{try{await f(e);await dashboard(p)}catch(err){message('Unable to save. Please try again.')}};
  document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}login()};
  if(teacher)document.getElementById('add').onsubmit=act(async e=>{e.preventDefault();const name=document.getElementById('module').value.trim();if(name)await query(db.from('modules').insert({name}))});
+ const planHost=document.getElementById('learningPlan');if(planError)planHost.append(element('p','error','Daily plan unavailable. Your assigned modules are still accessible.'));else if(teacher)teacherPlanner(planHost,students,modules,units,assignments,routines);else studentPlan(planHost,p,modules,units,assignments,records,plan);
  const target=document.getElementById('modules'),stateKey='learning-center:open-modules:'+p.id,openIds=getOpenModules(stateKey);
  for(const m of modules){
   const list=units.filter(u=>u.module_id===m.id&&(teacher||assignedTo(p.id,u.id)));
   if(!teacher&&!list.length)continue;
   const [theme,icon]=moduleThemes[m.id]||['default','📘'];
   const box=element('details','module-card');box.dataset.theme=theme;box.dataset.moduleId=String(m.id);
-  box.open=openIds===null?target.children.length===0:openIds.includes(String(m.id));
+  box.open=openIds===null?(teacher&&target.children.length===0):openIds.includes(String(m.id));
   const summary=element('summary','module-heading');
   const symbol=element('span','module-icon',icon);symbol.setAttribute('aria-hidden','true');
   const heading=element('span','module-heading-text');heading.append(element('span','module-name',m.name));
