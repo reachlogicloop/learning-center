@@ -21,11 +21,11 @@ const svgNS='http://www.w3.org/2000/svg';
 function sv(tag,attrs={},txt){const x=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));if(txt!==undefined)x.textContent=txt;return x}
 function staff(events,clef='treble',opts={}){
  const bottom=clef==='bass'?'G2':'E4',base=diatonic(bottom),spacing=6.5,yy=n=>76-(diatonic(n)-base)*spacing;
- const width=Math.max(285,90+events.length*48),s=sv('svg',{viewBox:'0 0 '+width+' 120',role:'img','aria-label':opts.label||'Music notation, '+clef+' clef',class:'piano-staff'});
+ const pitchYs=events.flatMap(([ns])=>ns===null?[]:(Array.isArray(ns)?ns:[ns]).map(yy)),top=Math.min(0,...pitchYs.map(y=>y-38)),bottomY=Math.max(120,...pitchYs.map(y=>y+38));const width=Math.max(285,90+events.length*48),s=sv('svg',{viewBox:'0 '+top+' '+width+' '+(bottomY-top),role:'img','aria-label':opts.label||'Music notation, '+clef+' clef',class:'piano-staff'});
  for(let j=0;j<5;j++)s.append(sv('line',{x1:12,x2:width-12,y1:76-13*j,y2:76-13*j,stroke:'#475569','stroke-width':1.15}));
  s.append(sv('text',{x:19,y:clef==='bass'?63:79,'font-size':clef==='bass'?43:63,'font-family':'Segoe UI Symbol, Noto Music, serif',fill:'#17263b'},clef==='bass'?'𝄢':'𝄞'));
  if(opts.meter){const [a,b]=opts.meter.split('/');s.append(sv('text',{x:55,y:48,'font-size':19,'font-weight':700,fill:'#17263b'},a),sv('text',{x:55,y:72,'font-size':19,'font-weight':700,fill:'#17263b'},b))}
- const start=opts.meter?88:70,step=(width-start-15)/Math.max(events.length,1);
+ const start=opts.meter?88:70,step=(width-start-15)/Math.max(events.length,1),priorAccidentals=new Map();
  events.forEach(([notes,beats],i)=>{
  const x=start+step*(i+.5),dotted=[.75,1.5,3,6].includes(beats),dur=dotted?beats/1.5:beats;
  if(notes===null){
@@ -34,7 +34,7 @@ function staff(events,clef='treble',opts={}){
  if(dotted)s.append(sv('circle',{cx:x+12,cy:52,r:2,fill:'#17263b'}));return}
  const ns=Array.isArray(notes)?notes:[notes],ys=ns.map(yy),up=ys.reduce((a,b)=>a+b,0)/ys.length>=50;
  for(let j=0;j<ns.length;j++){const n=ns[j],y=ys[j];for(let ly=89;ly<=y+.1;ly+=13)s.append(sv('line',{x1:x-10,x2:x+10,y1:ly,y2:ly,stroke:'#17263b'}));for(let ly=11;ly>=y-.1;ly-=13)s.append(sv('line',{x1:x-10,x2:x+10,y1:ly,y2:ly,stroke:'#17263b'}));
- if(n.includes('#')||n.includes('b'))s.append(sv('text',{x:x-19,y:y+5,'font-size':17,fill:'#17263b'},n.includes('#')?'♯':'♭'));
+ const acc=n.includes('#')?'♯':n.includes('b')?'♭':'',prior=priorAccidentals.get(diatonic(n));if(acc||prior)s.append(sv('text',{x:x-19,y:y+5,'font-size':17,fill:'#17263b'},acc||'♮'));priorAccidentals.set(diatonic(n),acc);
  s.append(sv('ellipse',{cx:x,cy:y,rx:dur>=4?7.5:6.6,ry:4.5,fill:dur>=2?'white':'#17263b',stroke:'#17263b','stroke-width':1.5,transform:'rotate(-15 '+x+' '+y+')'}));
  if(dotted)s.append(sv('circle',{cx:x+12,cy:y-2,r:2.2,fill:'#17263b'}));
  }
@@ -50,14 +50,14 @@ function pressKey(n,q){playNote(n);if(reviewing||!P.demoDone||q.type!=='keys')re
 function syncDone(){data.done=P.demoDone?[0,...[2,4,5,7,total].map((n,i)=>P.solved.length>=n?i+1:null).filter(n=>n!==null),...(P.finished?[6]:[])]:[]}
 function update(){el('time').textContent=Math.floor((data.seconds||0)/60)+' min';el('bar').max=total+2;el('bar').value=(P.demoDone?1:0)+P.solved.length+(P.finished?1:0);el('percent').textContent=Math.round(el('bar').value/(total+2)*100)+'%';el('starsCompact').textContent='★ '+stars()+'/3';el('stage').textContent=P.finished?'Lesson completed':!P.demoDone?'Learn the concept':'Solved '+P.solved.length+' of '+total}
 function finish(){P.finished=true;syncDone();data.attempts.push({...config,stage:5,score:score(),total,at:new Date().toISOString(),seconds:data.seconds});save();render()}
-function next(){if(!P.demoDone){P.demoDone=true;syncDone();save()}else if(P.solved.length===total){finish();return}reviewing=false;prefix=0;hinted=false;marked=[];feedback='';render()}
+function next(){stopMusic();if(!P.demoDone){P.demoDone=true;syncDone();save()}else if(P.solved.length===total){finish();return}reviewing=false;prefix=0;hinted=false;marked=[];feedback='';render()}
 function choiceOrder(q){const a=q.options.slice(),offset=(idx()*7+1)%a.length;return a.slice(offset).concat(a.slice(0,offset))}
 function render(){stopReading();update();const content=el('content');content.replaceChildren();if(P.finished){content.append(node('h2','','Great work!'),node('div','stars','★'.repeat(stars())+'☆'.repeat(3-stars())),speech('You finished all ten exercises.'),speech('First try without hints: '+score()+' out of '+total+'.'),speech('Set 1: '+P.solved.slice(0,5).filter(x=>x.firstTry).length+'/5. Set 2: '+P.solved.slice(5).filter(x=>x.firstTry).length+'/5.'),button('Return to my lessons','primary',()=>document.querySelector('main>a').click()));return}
  const demo=!P.demoDone,q=demo?pianoDemo:current();const status=node('p','piano-feedback',feedback);status.id='feedback';status.setAttribute('role','status');
  if(!demo){const sets=node('div','piano-sets');for(let i=0;i<2;i++){const n=Math.max(0,Math.min(5,P.solved.length-i*5)),b=node('div','piano-set'+(n===5?' complete':''));b.append(node('strong','','Set '+(i+1)+(i===0?' · Practice':' · Challenge')),node('small','',n+'/5 solved'));sets.append(b)}content.append(sets)}
  content.append(node('small','',demo?'Learn and listen':'Set '+(Math.floor((reviewing?P.solved.length-1:idx())/5)+1)+' · Exercise '+((reviewing?P.solved.length-1:idx())%5+1)+' of 5'),node('h2','',demo?pianoTitle:q.heading||'Try it'),speech(demo?q.prompt:q.prompt));
  if(q.events&&q.notation!==false)content.append(staff(q.events,q.clef||'treble',{meter:q.meter,label:q.staffLabel}));
- if(q.audio||q.events){const b=button(demo?'▶ Play example':'▶ Hear example','secondary',()=>listen(q.audio||q.events,q.tempo||80));content.append(b)}
+ if((q.audio||q.events)?.length){const b=button(demo?'▶ Play example':'▶ Hear example','secondary',()=>listen(q.audio||q.events,q.tempo||80));content.append(b)}
  if(demo){content.append(keyboard({range:q.range||['C4','B4']}),speech(q.explain),button('Start exercises','primary',next),status);return}
  if(q.type==='keys'){content.append(keyboard(q),node('small','',reviewing?'Sequence completed':prefix+' of '+q.answer.length+' notes entered'))}
  else {const choices=node('div','piano-choices');for(const option of choiceOrder(q)){const b=button(option,'piano-choice'+(reviewing&&option===q.answer?' correct':'')+(hinted&&option===q.answer?' hinted':''),()=>{if(reviewing)return;if(option===q.answer)success();else wrong('Not quite. Try another answer.')});b.disabled=reviewing;choices.append(b)}content.append(choices)}
