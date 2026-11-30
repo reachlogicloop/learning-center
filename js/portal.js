@@ -45,10 +45,11 @@ async function dashboard(p){
  const records=new Map(progress.map(r=>[r.student_id+':'+r.unit_id,r]));
  const assignedTo=(sid,uid)=>assigned.has(sid+':'+uid);
  const record=(sid,uid)=>records.get(sid+':'+uid);
- shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+'<div id="learningPlan"></div><div class="dashboard-intro"><h3>'+(teacher?'My Learning Center':'All My Modules')+'</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
+ shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+(teacher?'<div id="weeklyTime"></div>':'')+'<div id="learningPlan"></div><div class="dashboard-intro"><h3>'+(teacher?'My Learning Center':'All My Modules')+'</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
  const act=f=>async e=>{try{await f(e);await dashboard(p)}catch(err){message('Unable to save. Please try again.')}};
  document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}login()};
  if(teacher)document.getElementById('add').onsubmit=act(async e=>{e.preventDefault();const name=document.getElementById('module').value.trim();if(name)await query(db.from('modules').insert({name}))});
+ if(teacher)teacherWeeklyTime(document.getElementById('weeklyTime'),students,progress);
  const planHost=document.getElementById('learningPlan');if(planError)planHost.append(element('p','error','Daily plan unavailable. Your assigned modules are still accessible.'));else if(teacher)teacherPlanner(planHost,students,modules,units,assignments,routines);else studentPlan(planHost,p,modules,units,assignments,records,plan);
  const target=document.getElementById('modules'),stateKey='learning-center:open-modules:'+p.id,openIds=getOpenModules(stateKey);
  for(const m of modules){
@@ -89,7 +90,7 @@ async function dashboard(p){
      line.append(element('small','lesson-status'+(studentDone?' completed':''),stats(rec)));
      const reset=element('button','secondary reset-progress','↻ Reset progress');reset.type='button';reset.disabled=!hasProgress(rec);
      reset.setAttribute('aria-label','Reset progress for '+s.name+' on '+u.title);
-     reset.onclick=async()=>{if(!confirm('Reset '+s.name+'’s progress for "'+u.title+'"? All steps, scores, stars and time for this lesson will be cleared. The assignment will remain unchanged.'))return;reset.disabled=true;try{const changed=await query(db.rpc('reset_lesson_progress',{p_student_id:s.id,p_unit_id:u.id}));if(changed!==true)throw Error('No progress to reset');await dashboard(p);message('Lesson progress reset.')}catch(err){reset.disabled=false;message('Unable to reset progress. Please refresh and try again.')}};
+     reset.onclick=async()=>{if(!confirm('Reset '+s.name+'’s progress for "'+u.title+'"? All steps, scores, stars and lesson time will be cleared. Recorded weekly time history and the assignment will remain unchanged.'))return;reset.disabled=true;try{const changed=await query(db.rpc('reset_lesson_progress',{p_student_id:s.id,p_unit_id:u.id}));if(changed!==true)throw Error('No progress to reset');await dashboard(p);message('Lesson progress reset.')}catch(err){reset.disabled=false;message('Unable to reset progress. Please refresh and try again.')}};
      line.append(reset);row.append(line);
     }
     if(!students.length)row.append(element('small','lesson-status','No students yet.'));

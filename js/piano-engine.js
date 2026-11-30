@@ -67,5 +67,5 @@ function render(){stopReading();update();const content=el('content');content.rep
 }
 if(P.solved.length===total&&!P.finished)reviewing=true;
 syncDone();
-setInterval(()=>{if(!document.hidden&&!P.finished){data.seconds++;if(data.seconds%5===0)save()}},1000);
+setInterval(()=>{if(!document.hidden&&!P.finished){recordLearningSecond();if(data.seconds%5===0)save()}},1000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();stopReading();save()}});window.addEventListener('pagehide',()=>{stopMusic();save()});render();
