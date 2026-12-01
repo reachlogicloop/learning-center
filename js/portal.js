@@ -24,7 +24,7 @@ function login(role='student'){
   finally{btn.disabled=false}
  };
 }
-const moduleThemes={1:['safety','🛡️'],2:['math','🧮'],3:['daily','🏠'],4:['cooking','🍴'],5:['social','💬'],6:['piano','🎹'],7:['chess','♟️'],8:['wellness','🌿'],9:['technology','💻']};
+const moduleThemes={1:['safety','🛡️'],2:['math','🧮'],3:['daily','🏠'],4:['cooking','🍴'],5:['social','💬'],6:['piano','🎹'],7:['chess','♟️'],8:['wellness','🌿'],9:['technology','💻'],10:['community','🏙️']};
 function hasProgress(p){const d=p?.payload||{};return !!((d.seconds||0)>0||(d.done||[]).length||(d.attempts||[]).length)}
 function completed(p){const d=p?.payload;if(d?.piano)return !!d.piano.finished&&Array.isArray(d.piano.solved)&&d.piano.solved.length>=10;if(d?.chess)return !!d.chess.finished&&Array.isArray(d.chess.solved)&&d.chess.solved.length>=10;const done=d?.done;return Array.isArray(done)&&[0,1,2,3,4,5,6].every(i=>done.includes(i))}
 function stats(p){if(!hasProgress(p))return 'Not started';const d=p.payload||{},a=(d.attempts||[]).filter(x=>x.stage===5).at(-1),v=(d.attempts||[]).filter(x=>x.stage===1).at(-1);if(d.piano){const solved=Array.isArray(d.piano.solved)?d.piano.solved:[];return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Exercises '+solved.length+'/10 · First try '+solved.filter(x=>x.firstTry).length+'/10'}if(d.chess){const solved=Array.isArray(d.chess.solved)?d.chess.solved:[];return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Puzzles '+solved.length+'/10 · First try '+solved.filter(x=>x.firstTry).length+'/10'}return (completed(p)?'Completed':'In progress')+' · '+Math.floor((d.seconds||0)/60)+' min · Vocabulary '+(v?v.score+'/'+v.total:'—')+' · Assessment '+(a?a.score+'/'+a.total:'—')}
