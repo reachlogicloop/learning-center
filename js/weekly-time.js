@@ -7,11 +7,11 @@ function wtLabel(d,options){return new Date(d+'T12:00:00Z').toLocaleDateString('
 function wtButton(text,fn){const b=element('button','secondary',text);b.type='button';b.onclick=fn;return b}
 function wtAggregate(report){const days=Array.from({length:7},(_,i)=>({date:wtShift(report.week_start,i),seconds:0})),modules=new Map();for(const r of report.rows||[]){const d=days.find(x=>x.date===r.date),n=Math.max(0,Number(r.seconds)||0);if(!d)continue;d.seconds+=n;const m=modules.get(r.module_id)||{name:r.module_name,seconds:0};m.seconds+=n;modules.set(r.module_id,m)}const total=days.reduce((s,d)=>s+d.seconds,0),active=days.filter(d=>d.seconds>0).length;return{days,modules:[...modules.values()].sort((a,b)=>b.seconds-a.seconds||a.name.localeCompare(b.name)),total,active}}
 function teacherWeeklyTime(host,students,progress){
- const card=element('details','panel weekly-time-panel');card.open=true;card.append(element('summary','planner-summary','⏱ Weekly learning time'));host.append(card);
- const body=element('div','weekly-time-body');card.append(body);if(!students.length){body.append(element('p','','No students yet.'));return}
+ host.replaceChildren();const body=element('div','weekly-time-body');host.append(body);if(!students.length){body.append(element('p','','No students yet.'));return}
  const controls=element('div','weekly-time-controls'),label=element('label','','Student'),sel=element('select','plan-select');sel.setAttribute('aria-label','Student for weekly time report');for(const s of students){const o=element('option','',s.name);o.value=s.id;sel.append(o)}label.append(sel);controls.append(label);
  const nav=element('div','weekly-time-nav');let current=wtMonday(wtDate(new Date())),week=current,seq=0;
  const prev=wtButton('← Previous',()=>{week=wtShift(week,-7);draw()}),next=wtButton('Next →',()=>{if(week<current){week=wtShift(week,7);draw()}}),now=wtButton('This week',()=>{current=wtMonday(wtDate(new Date()));week=current;draw()}),refresh=wtButton('Refresh',()=>draw());nav.append(prev,next,now,refresh);controls.append(nav);body.append(controls);
+ if(!sel.value)sel.value=students[0].id;
  const output=element('div','weekly-time-output');output.setAttribute('aria-live','polite');body.append(output);sel.onchange=()=>draw();
  async function draw(){const ticket=++seq,sid=sel.value,start=week;current=wtMonday(wtDate(new Date()));next.disabled=start>=current;output.replaceChildren(element('p','','Loading weekly report…'));try{const report=await query(db.rpc('teacher_weekly_learning_time',{p_student_id:sid,p_week_start:start}));if(ticket!==seq)return;const a=wtAggregate(report),end=wtShift(start,6);output.replaceChildren();
  output.append(element('h3','',wtLabel(start,{month:'short',day:'numeric'})+' – '+wtLabel(end,{month:'short',day:'numeric',year:'numeric'})));
@@ -20,6 +20,6 @@ function teacherWeeklyTime(host,students,progress){
  output.append(element('h4','','Time by module'));if(!a.modules.length)output.append(element('p','plan-note','No recorded learning time in this week.'));else for(const m of a.modules){const row=element('div','weekly-time-module');row.append(element('span','',m.name),element('strong','',wtDuration(m.seconds)));output.append(row)}
  const lifetime=progress.filter(r=>r.student_id===sid).reduce((sum,r)=>sum+(Number(r.payload?.seconds)||0),0);
  output.append(element('p','plan-note','Current cumulative lesson time: '+wtDuration(lifetime)+' (includes previously recorded time; resets may reduce this total).'),element('p','plan-note','Weekly tracking started '+wtLabel(report.tracking_started,{month:'short',day:'numeric',year:'numeric'})+'. Earlier lesson time cannot be dated. Counts visible lesson time, excludes teacher previews, and retains weekly history after lesson resets. Refresh for newer saved activity.'));
- }catch(e){if(ticket===seq)output.replaceChildren(element('p','error','Unable to load weekly learning time. Please refresh and try again.'))}}
+ }catch(e){console.error('Weekly report request failed:',e);if(ticket===seq){output.replaceChildren(element('p','error','Unable to load weekly learning time. Select Refresh to retry.'));}}}
  draw()
 }
