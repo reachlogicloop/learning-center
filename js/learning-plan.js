@@ -1,7 +1,7 @@
 'use strict';
-// Teacher configuration and student daily queue. Never assigns new units.
+// Teacher configuration and student daily queue. Automatically assigns the next incomplete units in configured modules.
 const weekdayNames=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-const localPlanDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const localPlanDate=()=>(()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day})();
 function planButton(txt,cls,fn){const b=element('button',cls,txt);b.type='button';b.onclick=fn;return b}
 function countInput(value,max,label){const n=element('input','plan-number');n.type='number';n.min='0';n.max=String(max);n.step='1';n.value=String(value||0);n.setAttribute('aria-label',label);return n}
 function allowedUnit(u){return typeof u?.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)}

@@ -34,13 +34,15 @@ function rememberOpenModules(key,target){const ids=Array.from(target.querySelect
 function element(tag,cls,txt){const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node}
 async function dashboard(p){
  const teacher=p.role==='teacher';
+ let plan=null,routines=[],planError=false;
+ // Generate assignments before fetching units/assignments: RLS exposes newly assigned units immediately.
+ if(!teacher){try{plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true;console.error('Daily plan:',err)}}
  const [modules,units,assignments,progress,students]=await Promise.all([
   query(db.from('modules').select('*').order('id')),query(db.from('units').select('*').order('id')),
   query(db.from('assignments').select('*')),query(db.from('progress').select('*')),
   teacher?query(db.from('profiles').select('id,name').eq('role','student')):Promise.resolve([])
  ]);
- let plan=null,routines=[],planError=false;
- try{if(teacher)routines=await query(db.from('learning_routines').select('*'));else plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true}
+ if(teacher){try{routines=await query(db.from('learning_routines').select('*'))}catch(err){planError=true;console.error('Weekly routine:',err)}}
  const assigned=new Set(assignments.map(a=>a.student_id+':'+a.unit_id));
  const records=new Map(progress.map(r=>[r.student_id+':'+r.unit_id,r]));
  const assignedTo=(sid,uid)=>assigned.has(sid+':'+uid);
