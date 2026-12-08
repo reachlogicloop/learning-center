@@ -4,7 +4,7 @@ const weekdayNames=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const localPlanDate=()=>(()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day})();
 function planButton(txt,cls,fn){const b=element('button',cls,txt);b.type='button';b.onclick=fn;return b}
 function countInput(value,max,label){const n=element('input','plan-number');n.type='number';n.min='0';n.max=String(max);n.step='1';n.value=String(value||0);n.setAttribute('aria-label',label);return n}
-function allowedUnit(u){return typeof u?.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)}
+function allowedUnit(u){return typeof u?.path==='string'&&/^lessons\/(?:[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+|critical-thinking\/intermediate\/20[0-9]{2}-unit[0-9]+)\.html$/.test(u.path)}
 function safeCount(n,max=5){return Math.max(0,Math.min(max,Math.floor(Number(n)||0)))}
 function teacherPlanner(host,students,modules,units,assignments,routines){
  const card=element('details','panel planner-panel');card.append(element('summary','planner-summary','📅 Weekly learning routine'));
