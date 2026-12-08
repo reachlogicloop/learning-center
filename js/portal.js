@@ -91,6 +91,7 @@ async function dashboard(p){
  const target=document.getElementById('modules'),stateKey='learning-center:open-modules:'+p.id,openIds=getOpenModules(stateKey);
  for(const m of modules){
   const list=units.filter(u=>u.module_id===m.id&&(teacher||assignedTo(p.id,u.id)));
+  if(m.id===17)list.sort((a,b)=>String(a.path).localeCompare(String(b.path),undefined,{numeric:true}));
   if(!teacher&&!list.length)continue;
   const [theme,icon]=moduleThemes[m.id]||['default','📘'];
   const box=element('details','module-card');box.dataset.theme=theme;box.dataset.moduleId=String(m.id);
