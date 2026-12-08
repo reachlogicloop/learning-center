@@ -11,13 +11,16 @@ Deno.serve(async(req)=>{
   if(!["student","teacher"].includes(role)||typeof password!=="string"||password.length<1||password.length>256)return reply(400,{error:"Invalid sign-in"});
   const url=Deno.env.get("SUPABASE_URL")!, opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
   const admin=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,opts);
+  if(!loginName){
   const allowed=await admin.rpc("consume_portal_login_attempt",{p_role:role});
   if(allowed.error)return reply(503,{error:"Sign-in temporarily unavailable"});
   if(!allowed.data)return reply(429,{error:"Too many attempts. Try again in five minutes."});
+  }
   let lookup=admin.from("profiles").select("id").eq("role",role).eq("active",true);
   lookup=loginName?lookup.eq("login_name",loginName):lookup.is("login_name",null);
   const p=await lookup.limit(2);
   if(p.error||p.data?.length!==1)return reply(401,{error:"Unable to sign in"});
+  if(loginName){const allowed=await admin.rpc("consume_student_login_attempt",{p_student_id:p.data[0].id});if(allowed.error)return reply(503,{error:"Sign-in temporarily unavailable"});if(!allowed.data)return reply(429,{error:"Too many attempts. Try again in five minutes."});}
   const user=await admin.auth.admin.getUserById(p.data[0].id);
   if(user.error||!user.data.user?.email)return reply(401,{error:"Unable to sign in"});
   const client=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")!,opts);
