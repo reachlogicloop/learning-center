@@ -1,8 +1,11 @@
-# Passcode-only portal (private pilot)
-Student login defaults to a single secret-words input. Teacher login is a separate link, also with one secret-words input. No email or username is entered by either user.
+# Learning Center account setup
 
-The Supabase portal-login Edge Function resolves the one profile per role on the server, looks up its Auth account, and authenticates the supplied password through Supabase Auth. Only the publishable key is in frontend settings. The service-role key remains in the Edge Function environment. Auth accounts must be confirmed; password resets use their registered email. Disable public signups in the Supabase dashboard before deployment. Never commit credentials or real email addresses.
+Teacher sign-in and the original student account retain their secret-words-only login. New student accounts sign in with their unique Student Login ID and password; no student email address is required.
 
-The database throttles login requests to eight per role in a five-minute window. This initial shared per-role limit can temporarily block legitimate sign-ins; review before expanding. Multiple students require a redesigned account lookup and rate limiting.
+In Teacher Dashboard, use Manage Students to create a student (name, unique login ID, password of at least eight characters), rename a student, reset their password, or deactivate/reactivate their account. Deactivation preserves assignments and progress but denies access to protected learning data. Student account management requires a verified teacher session. Assign selected lessons to one or multiple students with the bulk assignment panel. Use the Student filter to view one student's assignments, progress and weekly routines, or choose All Students.
 
-All 15 Safety lessons and their shared engine are imported and registered in the database. Teacher assignments control the student dashboard and the lesson session check. Static assets remain readable if publicly hosted. Progress is saved asynchronously and is not tamper-proof; avoid concurrent lesson tabs. Browser/authentication tests, content licensing, and deployment are pending. Publishing through GitHub Pages does not automatically make the site private.
+The `portal-login` Edge Function resolves the matching active profile on the server, then authenticates through Supabase Auth. New accounts use internally generated Auth identifiers. Passwords are not stored in profiles. The service-role key remains on the server. Disable public signups in the Supabase dashboard. Never commit credentials.
+
+The login throttle permits eight attempts in five minutes for each named student; legacy student and teacher logins retain separate role-based limits. The `student-management` Edge Function verifies the caller's Auth token and teacher role before performing privileged Auth operations. Row-level security restricts student data access, including for inactive accounts.
+
+Student assignments govern the dashboard and lesson session checks. Publicly hosted static assets remain readable; GitHub Pages does not itself make a site private. Progress is saved asynchronously; avoid concurrent lesson tabs. Existing account access and database isolation were checked during the December 8, 2026 migration. End-to-end browser sign-in, student creation and password reset require teacher validation.
