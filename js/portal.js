@@ -113,7 +113,7 @@ async function dashboard(p){
    const title=element('strong','lesson-title'+(finishedUnit?' completed':''),u.title);
    if(finishedUnit){const mark=element('span','completed-mark','✓ ');mark.setAttribute('aria-hidden','true');title.prepend(mark)}
    const lessonHeading=element('div','lesson-title-row');lessonHeading.append(title);
-   if(teacher&&typeof u.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)){
+   if(teacher&&typeof u.path==='string'&&/^lessons\/(?:[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+|critical-thinking\/intermediate\/20[0-9]{2}-unit[0-9]+)\.html$/.test(u.path)){
     const preview=element('a','lesson-link teacher-preview-link','Preview lesson ↗');preview.href=u.path+'?preview=1';preview.target='_blank';preview.rel='noopener noreferrer';preview.setAttribute('aria-label','Preview '+u.title+' in a new tab (progress not saved)');lessonHeading.append(preview)
    }
    row.append(lessonHeading);
@@ -133,7 +133,7 @@ async function dashboard(p){
     if(!visibleStudents.length)row.append(element('small','lesson-status','No students yet.'));
    }else{
     const rec=record(p.id,u.id),line=element('div','student-lesson-actions');line.append(element('small','lesson-status'+(finishedUnit?' completed':''),stats(rec)));
-    if(typeof u.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)){const link=element('a','lesson-link',finishedUnit?'Review lesson':'Open lesson');link.href=u.path;line.append(link)}row.append(line);
+    if(typeof u.path==='string'&&/^lessons\/(?:[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+|critical-thinking\/intermediate\/20[0-9]{2}-unit[0-9]+)\.html$/.test(u.path)){const link=element('a','lesson-link',finishedUnit?'Review lesson':'Open lesson');link.href=u.path;line.append(link)}row.append(line);
    }
    body.append(row);
   }
