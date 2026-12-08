@@ -48,28 +48,32 @@ function bulkAssignment(host,modules,units,students,assignedTo,record,onSave){
  body.append(lessonBox,studentBox,element('h3','','Lesson status by selected student'),preview,note,submit);draw();
 }
 
+const teacherStudentFilters=new Map();
+function filterStudentRows(students,rows,selection){const valid=students.some(s=>s.id===selection)?selection:'';return {selection:valid,students:valid?students.filter(s=>s.id===valid):students,rows:valid?rows.filter(r=>r.student_id===valid):rows};}
+async function allRows(makeQuery){const result=[];for(let offset=0;;){const page=await query(makeQuery().range(offset,offset+199));if(!Array.isArray(page))throw Error('Unable to load records');result.push(...page);if(page.length<200)return result;offset+=page.length}}
 async function dashboard(p){
  const teacher=p.role==='teacher';
  let plan=null,routines=[],planError=false;
  // Generate assignments before fetching units/assignments: RLS exposes newly assigned units immediately.
  if(!teacher){try{plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true;console.error('Daily plan:',err)}}
  const [modules,units,assignments,progress,students]=await Promise.all([
-  query(db.from('modules').select('*').order('id')),query(db.from('units').select('*').order('id')),
-  query(db.from('assignments').select('*')),query(db.from('progress').select('*')),
-  teacher?query(db.from('profiles').select('id,name').eq('role','student')):Promise.resolve([])
+  allRows(()=>db.from('modules').select('*').order('id')),allRows(()=>db.from('units').select('*').order('id')),
+  allRows(()=>db.from('assignments').select('*').order('student_id').order('unit_id')),allRows(()=>db.from('progress').select('*').order('student_id').order('unit_id')),
+  teacher?allRows(()=>db.from('profiles').select('id,name').eq('role','student').order('id')):Promise.resolve([])
  ]);
- if(teacher){try{routines=await query(db.from('learning_routines').select('*'))}catch(err){planError=true;console.error('Weekly routine:',err)}}
+ if(teacher){try{routines=await allRows(()=>db.from('learning_routines').select('*').order('student_id'))}catch(err){planError=true;console.error('Weekly routine:',err)}}
+ const scope=filterStudentRows(students,progress,teacherStudentFilters.get(p.id)||'');const visibleStudents=teacher?scope.students:students;
  const assigned=new Set(assignments.map(a=>a.student_id+':'+a.unit_id));
  const records=new Map(progress.map(r=>[r.student_id+':'+r.unit_id,r]));
  const assignedTo=(sid,uid)=>assigned.has(sid+':'+uid);
  const record=(sid,uid)=>records.get(sid+':'+uid);
  shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+(teacher?'<section id="weeklyTime" class="panel weekly-time-panel" aria-labelledby="weeklyTimeTitle"><h2 id="weeklyTimeTitle">⏱ Weekly Learning Time Summary</h2><div id="weeklyTimeBody"><p role="status">Loading weekly learning time…</p></div></section>':'')+'<div id="learningPlan"></div><div class="dashboard-intro"><h3>'+(teacher?'My Learning Center':'All My Modules')+'</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
- if(teacher){const host=element('div');document.getElementById('learningPlan').before(host);bulkAssignment(host,modules,units,students,assignedTo,record,()=>dashboard(p));}
+ if(teacher){const filter=element('section','panel'),label=element('label','','Student filter'),sel=element('select','plan-select'),all=element('option','','All students');all.value='';sel.append(all);for(const st of students){const opt=element('option','',st.name);opt.value=st.id;sel.append(opt)}sel.value=scope.selection;sel.onchange=async()=>{teacherStudentFilters.set(p.id,sel.value);sel.disabled=true;try{await dashboard(p)}catch(e){sel.disabled=false;message('Unable to update the student filter. Refresh and retry.')}};label.append(sel);filter.append(label,element('p','plan-note','Applies to assignments, lesson progress and weekly routines. Select All students for group assignments.'));document.getElementById('add').before(filter);const host=element('div');document.getElementById('learningPlan').before(host);bulkAssignment(host,modules,units,visibleStudents,assignedTo,record,()=>dashboard(p));}
  const act=f=>async e=>{try{await f(e);await dashboard(p)}catch(err){message('Unable to save. Please try again.')}};
  document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}login()};
  if(teacher)document.getElementById('add').onsubmit=act(async e=>{e.preventDefault();const name=document.getElementById('module').value.trim();if(name)await query(db.from('modules').insert({name}))});
- if(teacher){const host=document.getElementById('weeklyTimeBody');try{if(typeof teacherWeeklyTime!=='function')throw Error('Weekly report script not loaded');teacherWeeklyTime(host,students,progress)}catch(err){host.replaceChildren(element('p','error','Weekly report could not load. Refresh this page to retry.'));console.error('Weekly learning time:',err)}}
- const planHost=document.getElementById('learningPlan');if(planError)planHost.append(element('p','error','Daily plan unavailable. Your assigned modules are still accessible.'));else if(teacher)teacherPlanner(planHost,students,modules,units,assignments,routines);else studentPlan(planHost,p,modules,units,assignments,records,plan);
+ if(teacher){const host=document.getElementById('weeklyTimeBody');try{if(typeof teacherWeeklyTime!=='function')throw Error('Weekly report script not loaded');teacherWeeklyTime(host,visibleStudents,scope.rows)}catch(err){host.replaceChildren(element('p','error','Weekly report could not load. Refresh this page to retry.'));console.error('Weekly learning time:',err)}}
+ const planHost=document.getElementById('learningPlan');if(planError)planHost.append(element('p','error','Daily plan unavailable. Your assigned modules are still accessible.'));else if(teacher)teacherPlanner(planHost,visibleStudents,modules,units,assignments,routines);else studentPlan(planHost,p,modules,units,assignments,records,plan);
  const target=document.getElementById('modules'),stateKey='learning-center:open-modules:'+p.id,openIds=getOpenModules(stateKey);
  for(const m of modules){
   const list=units.filter(u=>u.module_id===m.id&&(teacher||assignedTo(p.id,u.id)));
@@ -81,7 +85,7 @@ async function dashboard(p){
   const symbol=element('span','module-icon',icon);symbol.setAttribute('aria-hidden','true');
   const heading=element('span','module-heading-text');heading.append(element('span','module-name',m.name));
   let finished=0,assignedCount=0;
-  if(teacher){for(const u of list)for(const s of students)if(assignedTo(s.id,u.id)){assignedCount++;if(completed(record(s.id,u.id)))finished++}}
+  if(teacher){for(const u of list)for(const s of visibleStudents)if(assignedTo(s.id,u.id)){assignedCount++;if(completed(record(s.id,u.id)))finished++}}
   else finished=list.filter(u=>completed(record(p.id,u.id))).length;
   const countText=list.length+' '+(list.length===1?'unit':'units')+(teacher?' · '+assignedCount+' assigned · '+finished+' completed':' · '+finished+' completed');
   heading.append(element('span','module-count',countText));
@@ -90,7 +94,7 @@ async function dashboard(p){
   if(teacher){const b=element('button','secondary module-rename','Rename module');b.type='button';b.onclick=act(async()=>{const name=prompt('Module name',m.name)?.trim();if(name)await query(db.from('modules').update({name}).eq('id',m.id))});body.append(b)}
   for(const u of list){
    const row=element('div','lesson-row');
-   const assignedStudents=teacher?students.filter(s=>assignedTo(s.id,u.id)):[];
+   const assignedStudents=teacher?visibleStudents.filter(s=>assignedTo(s.id,u.id)):[];
    const finishedUnit=teacher?assignedStudents.length>0&&assignedStudents.every(s=>completed(record(s.id,u.id))):completed(record(p.id,u.id));
    const title=element('strong','lesson-title'+(finishedUnit?' completed':''),u.title);
    if(finishedUnit){const mark=element('span','completed-mark','✓ ');mark.setAttribute('aria-hidden','true');title.prepend(mark)}
@@ -100,7 +104,7 @@ async function dashboard(p){
    }
    row.append(lessonHeading);
    if(teacher){
-    for(const s of students){
+    for(const s of visibleStudents){
      const rec=record(s.id,u.id),studentDone=completed(rec);
      const line=element('div','student-control'),label=element('label','assignment-label'+(studentDone?' completed':''));
      const check=document.createElement('input');check.type='checkbox';check.checked=assignedTo(s.id,u.id);check.setAttribute('aria-label','Assign '+u.title+' to '+s.name);
@@ -112,7 +116,7 @@ async function dashboard(p){
      reset.onclick=async()=>{if(!confirm('Reset '+s.name+'’s progress for "'+u.title+'"? All steps, scores, stars and lesson time will be cleared. Recorded weekly time history and the assignment will remain unchanged.'))return;reset.disabled=true;try{const changed=await query(db.rpc('reset_lesson_progress',{p_student_id:s.id,p_unit_id:u.id}));if(changed!==true)throw Error('No progress to reset');await dashboard(p);message('Lesson progress reset.')}catch(err){reset.disabled=false;message('Unable to reset progress. Please refresh and try again.')}};
      line.append(reset);row.append(line);
     }
-    if(!students.length)row.append(element('small','lesson-status','No students yet.'));
+    if(!visibleStudents.length)row.append(element('small','lesson-status','No students yet.'));
    }else{
     const rec=record(p.id,u.id),line=element('div','student-lesson-actions');line.append(element('small','lesson-status'+(finishedUnit?' completed':''),stats(rec)));
     if(typeof u.path==='string'&&/^lessons\/[a-z0-9-]+\/[a-z0-9-]+\/unit[0-9]+\.html$/.test(u.path)){const link=element('a','lesson-link',finishedUnit?'Review lesson':'Open lesson');link.href=u.path;line.append(link)}row.append(line);
