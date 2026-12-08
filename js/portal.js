@@ -7,13 +7,13 @@ function message(s){const el=document.getElementById('message');if(el)el.textCon
 function shell(html){app.innerHTML=html+'<p id="message" class="error" role="status"></p>'}
 function login(role='student'){
  const teacher=role==='teacher';
- shell('<div class="panel login"><h2>'+ (teacher?'Teacher login':'Welcome!') +'</h2><form id="login"><label for="secret">Enter your secret words</label><input id="secret" type="password" required autocomplete="current-password" autocapitalize="none" spellcheck="false"><button id="submit" type="submit">'+(teacher?'Sign in':'Start Learning')+'</button></form><button id="switch" class="switch" type="button">'+(teacher?'Back to student login':'Teacher login')+'</button></div>');
+ shell('<div class="panel login"><h2>'+ (teacher?'Teacher login':'Welcome!') +'</h2><form id="login">'+(teacher?'':'<label for="loginName">Student login ID (leave blank for existing passcode-only account)</label><input id="loginName" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40">')+'<label for="secret">Enter your secret words</label><input id="secret" type="password" required autocomplete="current-password" autocapitalize="none" spellcheck="false"><button id="submit" type="submit">'+(teacher?'Sign in':'Start Learning')+'</button></form><button id="switch" class="switch" type="button">'+(teacher?'Back to student login':'Teacher login')+'</button></div>');
  document.getElementById('switch').onclick=()=>login(teacher?'student':'teacher');
  document.getElementById('login').onsubmit=async e=>{
   e.preventDefault(); const btn=document.getElementById('submit'), input=document.getElementById('secret'); btn.disabled=true; message('');
   try{
-   const password=input.value;input.value='';
-   const response=await fetch(cfg.url+'/functions/v1/portal-login',{method:'POST',headers:{'Content-Type':'application/json','apikey':cfg.key},body:JSON.stringify({role,password})});
+   const password=input.value,loginName=teacher?'':document.getElementById('loginName').value.trim();input.value='';
+   const response=await fetch(cfg.url+'/functions/v1/portal-login',{method:'POST',headers:{'Content-Type':'application/json','apikey':cfg.key},body:JSON.stringify({role,password,loginName})});
    if(!response.ok){const err=new Error('Sign-in failed');err.throttled=response.status===429;throw err}
    const tokens=await response.json();
    const result=await query(db.auth.setSession({access_token:tokens.access_token,refresh_token:tokens.refresh_token}));
@@ -51,6 +51,20 @@ function bulkAssignment(host,modules,units,students,assignedTo,record,onSave){
 const teacherStudentFilters=new Map();
 function filterStudentRows(students,rows,selection){const valid=students.some(s=>s.id===selection)?selection:'';return {selection:valid,students:valid?students.filter(s=>s.id===valid):students,rows:valid?rows.filter(r=>r.student_id===valid):rows};}
 async function allRows(makeQuery){const result=[];for(let offset=0;;){const page=await query(makeQuery().range(offset,offset+199));if(!Array.isArray(page))throw Error('Unable to load records');result.push(...page);if(page.length<200)return result;offset+=page.length}}
+async function studentManagement(host,students,refresh){
+ const panel=element('details','panel');panel.append(element('summary','planner-summary','Manage students'));host.append(panel);
+ const body=element('div','planner-body'),note=element('p','plan-note');note.setAttribute('role','status');panel.append(body);
+ const form=element('form'),name=element('input'),loginId=element('input'),password=element('input');
+ function field(label,input){const l=element('label','',label);l.append(input);return l}
+ name.required=true;name.maxLength=100;name.autocomplete='off';loginId.required=true;loginId.maxLength=40;loginId.pattern='[a-zA-Z0-9][a-zA-Z0-9_-]{2,39}';loginId.autocomplete='off';password.type='password';password.required=true;password.minLength=8;password.maxLength=128;password.autocomplete='new-password';
+ const add=element('button','','Add student');add.type='submit';form.append(field('Student name',name),field('Student login ID (3–40 letters, numbers, dashes or underscores)',loginId),field('Secret words / password (at least 8 characters)',password),add);body.append(form,note);
+ let busy=false;async function perform(payload){if(busy)return;busy=true;for(const b of panel.querySelectorAll('button,input'))b.disabled=true;note.textContent='Saving…';try{const {session}=await query(db.auth.getSession());if(!session)throw Error('Sign in again');const res=await fetch(cfg.url+'/functions/v1/student-management',{method:'POST',headers:{'Content-Type':'application/json','apikey':cfg.key,Authorization:'Bearer '+session.access_token},body:JSON.stringify(payload)});const result=await res.json();if(!res.ok||!result.ok)throw Error(result.error||'Unable to save');await refresh();message(result.warning||'Student account updated.');}catch(e){note.textContent=e.message||'Unable to save. Refresh and retry.';busy=false;for(const b of panel.querySelectorAll('button,input'))b.disabled=false}}
+ form.onsubmit=e=>{e.preventDefault();const payload={action:'create',name:name.value,loginName:loginId.value,password:password.value};password.value='';perform(payload)};
+ for(const st of students){const row=element('div','lesson-row'),heading=element('strong','',st.name),info=element('small','lesson-status',(st.active?'Active':'Inactive')+' · '+(st.login_name?'Login ID: '+st.login_name:'Existing passcode-only account'));row.append(heading,info);
+ const rename=element('button','secondary','Rename');rename.type='button';rename.onclick=()=>{const n=prompt('Student name',st.name);if(n?.trim())perform({action:'rename',studentId:st.id,name:n.trim()})};
+ const reset=element('button','secondary','Reset password');reset.type='button';const resetForm=element('form'),pw=element('input');pw.type='password';pw.required=true;pw.minLength=8;pw.maxLength=128;pw.autocomplete='new-password';resetForm.hidden=true;const save=element('button','','Save new password');save.type='submit';resetForm.append(field('New secret words / password',pw),save);reset.onclick=()=>{resetForm.hidden=!resetForm.hidden;pw.value='';if(!resetForm.hidden)pw.focus()};resetForm.onsubmit=e=>{e.preventDefault();const p=pw.value;pw.value='';perform({action:'resetPassword',studentId:st.id,password:p})};
+ const toggle=element('button','secondary',st.active?'Deactivate':'Activate');toggle.type='button';toggle.onclick=()=>{if(confirm((st.active?'Deactivate ':'Activate ')+st.name+'? Existing progress will be kept.'))perform({action:'setActive',studentId:st.id,active:!st.active})};row.append(rename,reset,toggle,resetForm);body.append(row)}
+}
 async function dashboard(p){
  const teacher=p.role==='teacher';
  let plan=null,routines=[],planError=false;
@@ -59,7 +73,7 @@ async function dashboard(p){
  const [modules,units,assignments,progress,students]=await Promise.all([
   allRows(()=>db.from('modules').select('*').order('id')),allRows(()=>db.from('units').select('*').order('id')),
   allRows(()=>db.from('assignments').select('*').order('student_id').order('unit_id')),allRows(()=>db.from('progress').select('*').order('student_id').order('unit_id')),
-  teacher?allRows(()=>db.from('profiles').select('id,name').eq('role','student').order('id')):Promise.resolve([])
+  teacher?allRows(()=>db.from('profiles').select('id,name,login_name,active').eq('role','student').order('id')):Promise.resolve([])
  ]);
  if(teacher){try{routines=await allRows(()=>db.from('learning_routines').select('*').order('student_id'))}catch(err){planError=true;console.error('Weekly routine:',err)}}
  const scope=filterStudentRows(students,progress,teacherStudentFilters.get(p.id)||'');const visibleStudents=teacher?scope.students:students;
@@ -68,7 +82,7 @@ async function dashboard(p){
  const assignedTo=(sid,uid)=>assigned.has(sid+':'+uid);
  const record=(sid,uid)=>records.get(sid+':'+uid);
  shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+(teacher?'<section id="weeklyTime" class="panel weekly-time-panel" aria-labelledby="weeklyTimeTitle"><h2 id="weeklyTimeTitle">⏱ Weekly Learning Time Summary</h2><div id="weeklyTimeBody"><p role="status">Loading weekly learning time…</p></div></section>':'')+'<div id="learningPlan"></div><div class="dashboard-intro"><h3>'+(teacher?'My Learning Center':'All My Modules')+'</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
- if(teacher){const filter=element('section','panel'),label=element('label','','Student filter'),sel=element('select','plan-select'),all=element('option','','All students');all.value='';sel.append(all);for(const st of students){const opt=element('option','',st.name);opt.value=st.id;sel.append(opt)}sel.value=scope.selection;sel.onchange=async()=>{teacherStudentFilters.set(p.id,sel.value);sel.disabled=true;try{await dashboard(p)}catch(e){sel.disabled=false;message('Unable to update the student filter. Refresh and retry.')}};label.append(sel);filter.append(label,element('p','plan-note','Applies to assignments, lesson progress and weekly routines. Select All students for group assignments.'));document.getElementById('add').before(filter);const host=element('div');document.getElementById('learningPlan').before(host);bulkAssignment(host,modules,units,visibleStudents,assignedTo,record,()=>dashboard(p));}
+ if(teacher){const filter=element('section','panel'),label=element('label','','Student filter'),sel=element('select','plan-select'),all=element('option','','All students');all.value='';sel.append(all);for(const st of students){const opt=element('option','',st.name);opt.value=st.id;sel.append(opt)}sel.value=scope.selection;sel.onchange=async()=>{teacherStudentFilters.set(p.id,sel.value);sel.disabled=true;try{await dashboard(p)}catch(e){sel.disabled=false;message('Unable to update the student filter. Refresh and retry.')}};label.append(sel);filter.append(label,element('p','plan-note','Applies to assignments, lesson progress and weekly routines. Select All students for group assignments.'));document.getElementById('add').before(filter);const management=element('div');filter.after(management);studentManagement(management,students,()=>dashboard(p));const host=element('div');document.getElementById('learningPlan').before(host);bulkAssignment(host,modules,units,visibleStudents.filter(s=>s.active),assignedTo,record,()=>dashboard(p));}
  const act=f=>async e=>{try{await f(e);await dashboard(p)}catch(err){message('Unable to save. Please try again.')}};
  document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}login()};
  if(teacher)document.getElementById('add').onsubmit=act(async e=>{e.preventDefault();const name=document.getElementById('module').value.trim();if(name)await query(db.from('modules').insert({name}))});
@@ -107,7 +121,7 @@ async function dashboard(p){
     for(const s of visibleStudents){
      const rec=record(s.id,u.id),studentDone=completed(rec);
      const line=element('div','student-control'),label=element('label','assignment-label'+(studentDone?' completed':''));
-     const check=document.createElement('input');check.type='checkbox';check.checked=assignedTo(s.id,u.id);check.setAttribute('aria-label','Assign '+u.title+' to '+s.name);
+     const check=document.createElement('input');check.type='checkbox';check.checked=assignedTo(s.id,u.id);check.disabled=!s.active;check.setAttribute('aria-label','Assign '+u.title+' to '+s.name);
      label.append(check,document.createTextNode(' '+s.name));line.append(label);
      check.onchange=async()=>{const checked=check.checked;check.disabled=true;try{if(checked)await query(db.from('assignments').insert({student_id:s.id,unit_id:u.id}));else await query(db.from('assignments').delete().eq('student_id',s.id).eq('unit_id',u.id));await dashboard(p)}catch(err){check.checked=!checked;check.disabled=false;message('Unable to update assignment.')}};
      line.append(element('small','lesson-status'+(studentDone?' completed':''),stats(rec)));
