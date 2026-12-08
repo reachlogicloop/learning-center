@@ -33,3 +33,27 @@ begin
   execute replace(d,needle,replacement);
  end loop;
 end $$;
+
+-- Keep the original teacher/legacy throttle. Named students get separate quotas.
+create table learning_private.student_login_limits(
+ student_id uuid primary key references public.profiles(id) on delete cascade,
+ window_start timestamptz not null,
+ attempts integer not null check(attempts>0)
+);
+alter table learning_private.student_login_limits enable row level security;
+grant usage on schema learning_private to service_role;
+grant select, insert, update on learning_private.student_login_limits to service_role;
+create function public.consume_student_login_attempt(p_student_id uuid) returns boolean
+language plpgsql set search_path='' as $$
+declare n integer; t timestamptz:=clock_timestamp();
+begin
+ if not exists(select 1 from public.profiles where id=p_student_id and role='student' and active and login_name is not null) then return false; end if;
+ insert into learning_private.student_login_limits as l(student_id,window_start,attempts)
+ values(p_student_id,t,1) on conflict(student_id) do update set
+ window_start=case when l.window_start<=t-interval '5 minutes' then t else l.window_start end,
+ attempts=case when l.window_start<=t-interval '5 minutes' then 1 else least(l.attempts+1,9) end
+ returning attempts into n;
+ return n<=8;
+end $$;
+revoke all on function public.consume_student_login_attempt(uuid) from public,anon,authenticated;
+grant execute on function public.consume_student_login_attempt(uuid) to service_role;
