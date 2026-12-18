@@ -75,6 +75,8 @@ async function dashboard(p){
   allRows(()=>db.from('assignments').select('*').order('student_id').order('unit_id')),allRows(()=>db.from('progress').select('*').order('student_id').order('unit_id')),
   teacher?allRows(()=>db.from('profiles').select('id,name,login_name,active').eq('role','student').order('id')):Promise.resolve([])
  ]);
+ // Stable sort: curriculum priorities first; unranked modules keep their ID order.
+ units.sort((a,b)=>(a.sort_order??Number.MAX_SAFE_INTEGER)-(b.sort_order??Number.MAX_SAFE_INTEGER));
  if(teacher){try{routines=await allRows(()=>db.from('learning_routines').select('*').order('student_id'))}catch(err){planError=true;console.error('Weekly routine:',err)}}
  const scope=filterStudentRows(students,progress,teacherStudentFilters.get(p.id)||'');const visibleStudents=teacher?scope.students:students;
  const assigned=new Set(assignments.map(a=>a.student_id+':'+a.unit_id));
