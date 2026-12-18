@@ -11,3 +11,5 @@ button.primary{background:#216b63;color:white}
 .social-reminder strong{font-size:19px;color:#21655c}
 .social-reminder small{font-size:14px;line-height:1.4}
 @media(max-width:550px){.social-reminder{padding:10px 12px}}
+
+.social-say,.social-thought{padding:12px 16px;border-radius:12px;margin:12px 0;background:#e8f4f2;border:1px solid #b8dcd4}.social-thought{background:#fff9e9;border-color:#e9d9a6}.social-say strong,.social-thought strong{display:block;font-size:17px;color:#18594e}.social-say p,.social-thought p{margin:6px 0;font-size:21px}.social-story-actions{display:flex;justify-content:space-between;gap:8px;margin-top:16px;flex-wrap:wrap}.practice-social .practice-field{padding:10px 0}.practice-social .practice-field strong{font-size:18px;color:#205f58}
