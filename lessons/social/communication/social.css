@@ -1,0 +1,13 @@
+/* Local Social Skills theme; shared lesson engine and progress remain unchanged. */
+body{background:#f1f7f6;color:#183b3c}
+header{border-top:5px solid #27766e}
+progress{accent-color:#27766e}
+button.primary{background:#216b63;color:white}
+.practice-social{border:1px solid #a7cfc8;background:#fff}
+.practice-social .practice-title{border-bottom-color:#c3e2dc;color:#216b63}
+.practice-social .practice-steps li{padding:8px 0}
+.practice-social .practice-bubble.outgoing{background:#d5efe7;color:#164d46}
+.social-reminder{background:#e4f4ef;border-left:4px solid #27766e;border-radius:10px;padding:12px 16px;display:flex;flex-direction:column;gap:3px;font-size:16px;margin:12px 0}
+.social-reminder strong{font-size:19px;color:#21655c}
+.social-reminder small{font-size:14px;line-height:1.4}
+@media(max-width:550px){.social-reminder{padding:10px 12px}}
