@@ -98,5 +98,13 @@ insert into public.units(id,module_id,title,path,sort_order) values
 ('conversation-97',20,'Taking turns in a group call','lessons/conversation/intermediate/unit97.html',97),
 ('conversation-98',20,'A family group chat','lessons/conversation/intermediate/unit98.html',98),
 ('conversation-99',20,'Missing part of a voice message','lessons/conversation/intermediate/unit99.html',99),
-('conversation-100',20,'Ending a video call','lessons/conversation/intermediate/unit100.html',100)
+('conversation-100',20,'Ending a video call','lessons/conversation/intermediate/unit100.html',100),
+('conversation-101',20,'Dropping Off Three Returns at UPS','lessons/conversation/intermediate/unit101.html',101),
+('conversation-102',20,'Checking In for a Doctor’s Appointment','lessons/conversation/intermediate/unit102.html',102),
+('conversation-103',20,'Checking In at the Airport','lessons/conversation/intermediate/unit103.html',103),
+('conversation-104',20,'Checking In at the Cruise Terminal','lessons/conversation/intermediate/unit104.html',104),
+('conversation-105',20,'Seeing a Family Friend at the Grocery Store','lessons/conversation/intermediate/unit105.html',105),
+('conversation-106',20,'Joining Familiar People at a Party','lessons/conversation/intermediate/unit106.html',106),
+('conversation-107',20,'Welcoming a Family to Our Home','lessons/conversation/intermediate/unit107.html',107),
+('conversation-108',20,'Visiting a Family We Know','lessons/conversation/intermediate/unit108.html',108)
 on conflict(id) do nothing;
