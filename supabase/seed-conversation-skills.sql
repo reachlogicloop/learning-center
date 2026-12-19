@@ -112,5 +112,11 @@ insert into public.units(id,module_id,title,path,sort_order) values
 ('conversation-111',20,'Ordering Lunch at the Counter','lessons/conversation/intermediate/unit111.html',111),
 ('conversation-112',20,'Ordering From a Menu at the Table','lessons/conversation/intermediate/unit112.html',112),
 ('conversation-113',20,'Picking Up a Restaurant Order','lessons/conversation/intermediate/unit113.html',113),
-('conversation-114',20,'When the Restaurant Brings the Wrong Food','lessons/conversation/intermediate/unit114.html',114)
+('conversation-114',20,'When the Restaurant Brings the Wrong Food','lessons/conversation/intermediate/unit114.html',114),
+('conversation-115',20,'Answer the Question First','lessons/conversation/intermediate/unit115.html',115),
+('conversation-116',20,'Talking About Piano Without Taking Every Turn','lessons/conversation/intermediate/unit116.html',116),
+('conversation-117',20,'When Someone Has Heard My Class Story Already','lessons/conversation/intermediate/unit117.html',117),
+('conversation-118',20,'Talking About School Without Naming It','lessons/conversation/intermediate/unit118.html',118),
+('conversation-119',20,'Talking About Weekends Without Announcing a Trip','lessons/conversation/intermediate/unit119.html',119),
+('conversation-120',20,'Keeping Piano Class Times Private in a Group Chat','lessons/conversation/intermediate/unit120.html',120)
 on conflict(id) do nothing;
