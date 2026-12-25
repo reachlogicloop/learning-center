@@ -1,6 +1,9 @@
 'use strict';
 const app=document.getElementById('app'), cfg=window.PORTAL_SETTINGS;
-const db=window.supabase.createClient(cfg.url,cfg.key);
+const db=window.supabase?.createClient(cfg.url,cfg.key);
+function downloadedSafety(){
+ try{return !!window.SafetyPack?.enabled(SafetyPack.user())}catch{return false}
+}
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function query(q){const {data,error}=await q;if(error)throw error;return data}
 function message(s){const el=document.getElementById('message');if(el)el.textContent=s}
@@ -67,6 +70,7 @@ async function studentManagement(host,students,refresh){
 }
 async function dashboard(p){
  const teacher=p.role==='teacher';
+ if(!teacher && downloadedSafety())try{await SafetyPack.sync(db,p.id)}catch{}
  let plan=null,routines=[],planError=false;
  // Generate assignments before fetching units/assignments: RLS exposes newly assigned units immediately.
  if(!teacher){try{plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true;console.error('Daily plan:',err)}}
@@ -144,5 +148,13 @@ async function dashboard(p){
   target.append(box);box.addEventListener('toggle',()=>{if(box.isConnected)rememberOpenModules(stateKey,target)});
  }
  if(!target.children.length)target.textContent='No assigned lessons yet.';
+ if(!teacher && window.SafetyPack)try{
+   SafetyPack.panel(db,p.id);
+ }catch{message('Offline storage unavailable in this browser.')}
 }
-(async()=>{try{const {session}=await query(db.auth.getSession());if(!session)return login();const p=await query(db.from('profiles').select('id,name,role').eq('id',session.user.id).single());await dashboard(p)}catch(err){await db.auth.signOut();login();message('Account setup may be incomplete. Please sign in again.')}})();
+(async()=>{try{
+ if(!db || !navigator.onLine)throw Error('Offline');
+ const {session}=await query(db.auth.getSession());if(!session)return login();const p=await query(db.from('profiles').select('id,name,role').eq('id',session.user.id).single());await dashboard(p)}catch(err){
+ if(downloadedSafety())return location.replace('offline.html');
+ if(!db||!navigator.onLine){shell('<p>Connect to the internet to sign in.</p><button onclick="location.reload()">Retry</button>');return}
+ login();message('Unable to open the dashboard. Check your connection and sign in again.')}})();
