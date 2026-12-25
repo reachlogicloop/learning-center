@@ -1,6 +1,6 @@
 {
-  "name": "Learning Center • Safety",
-  "short_name": "Safety",
+  "name": "Learning Center",
+  "short_name": "Learning",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
