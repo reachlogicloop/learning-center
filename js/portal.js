@@ -1,7 +1,7 @@
 'use strict';
 const app=document.getElementById('app'), cfg=window.PORTAL_SETTINGS;
 const db=window.supabase?.createClient(cfg.url,cfg.key);
-function downloadedSafety(){
+function hasOfflineModules(){
  try{return !!window.learningPacks?.some(pack=>pack.enabled(pack.user()))}catch{return false}
 }
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -70,10 +70,10 @@ async function studentManagement(host,students,refresh){
 }
 async function dashboard(p){
  const teacher=p.role==='teacher';
- for(const pack of window.learningPacks||[])try{
+ await Promise.all((window.learningPacks||[]).map(async pack=>{try{
    if(!teacher && pack.teacher(p.id))pack.forgetTeacher(p.id);
-   if(!teacher && pack.enabled(p.id))await pack.sync(db,p.id);
- }catch{}
+   if(!teacher && pack.enabled(p.id) && pack.dirty(p.id).length)await pack.sync(db,p.id);
+ }catch{}}));
  let plan=null,routines=[],planError=false;
  // Generate assignments before fetching units/assignments: RLS exposes newly assigned units immediately.
  if(!teacher){try{plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true;console.error('Daily plan:',err)}}
@@ -151,7 +151,15 @@ async function dashboard(p){
   target.append(box);box.addEventListener('toggle',()=>{if(box.isConnected)rememberOpenModules(stateKey,target)});
  }
  if(!target.children.length)target.textContent='No assigned lessons yet.';
+ if(window.learningPacks?.length){
+   const manager=element('section','panel');
+   manager.id='offlineManager';
+   manager.innerHTML='<h2>Offline downloads</h2><label for="offlineSelection">Choose a module</label><select id="offlineSelection" class="plan-select"></select>';
+   if(teacher&&modules.some(m=>m.id===8)&&!units.some(u=>u.module_id===8))manager.append(element('small','plan-note','Health & Wellness has no lessons yet.'));
+   document.getElementById('learningPlan').after(manager);
+ }
  for(const pack of window.learningPacks||[])try{
+   if(!teacher && pack.enabled(p.id))await pack.fromDashboard(p.id,units,assignedTo,record);
    pack.panel(db,p.id,teacher?{units,students,visible:visibleStudents,at:Date.now(),
      describe:(sid,id)=>(assignedTo(sid,id)?'Assigned':'Not assigned')+' · '+stats(record(sid,id))}:null);
  }catch{message('Offline storage unavailable in this browser.')}
@@ -159,6 +167,6 @@ async function dashboard(p){
 (async()=>{try{
  if(!db || !navigator.onLine)throw Error('Offline');
  const {session}=await query(db.auth.getSession());if(!session)return login();const p=await query(db.from('profiles').select('id,name,role').eq('id',session.user.id).single());await dashboard(p)}catch(err){
- if(downloadedSafety())return location.replace('offline.html');
+ if(hasOfflineModules())return location.replace('offline.html');
  if(!db||!navigator.onLine){shell('<p>Connect to the internet to sign in.</p><button onclick="location.reload()">Retry</button>');return}
  login();message('Unable to open the dashboard. Check your connection and sign in again.')}})();

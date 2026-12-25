@@ -1,10 +1,12 @@
 (async function () {
-  const params=new URLSearchParams(location.search), id=params.get('unit');
+  const params=new URLSearchParams(location.search);
   const packs=window.learningPacks||[window.SafetyPack];
-  const kind=id?.split('-')[0]||params.get('module');
-  const pack=packs.find(p=>p.kind===kind)||packs.find(p=>p.enabled(p.user()))||packs[0];
+  const file=params.get('lesson');
+  const id=params.get('unit')||packs.find(p=>p.lookup(file))?.lookup(file);
+  const pack=(id?packs.find(p=>p.path(id)):packs.find(p=>p.kind===params.get('module')))||
+    packs.find(p=>p.enabled(p.user()))||packs[0];
   const conversation=pack.kind==='conversation', home='offline.html?module='+pack.kind;
-  const directory='lessons/conversation/intermediate/';
+
   const main=document.querySelector('main');
   const script=src=>new Promise((resolve,reject)=>{
     const node=document.createElement('script');
@@ -18,7 +20,7 @@
     const preview=pack.teacher(uid);
     if(!pack.enabled(uid))throw Error('Sign in online and download '+pack.title+' on this device first.');
     document.title=pack.title+' · Learning Center';
-    if(!navigator.serviceWorker?.controller) throw Error('Reopen Safety from your dashboard to finish setup.');
+    if(!navigator.serviceWorker?.controller) throw Error('Reopen this module from your dashboard to finish setup.');
     let db, running, timer, active=false;
     const valid=()=>pack.enabled(uid)&&preview===pack.teacher(uid)&&(!id||pack.allowed(uid,id));
     const guard=()=>{
@@ -30,11 +32,15 @@
     function display(){
       if(id || !valid())return;
       main.innerHTML='<a href="index.html">← Learning Center</a><h1>'+pack.title+'</h1>';
-      for(const other of packs)if(other!==pack&&other.enabled(uid)){
-        const switcher=document.createElement('a');
-        switcher.href='offline.html?module='+other.kind;
-        switcher.textContent='Open '+other.title+' →';
-        main.append(switcher);
+      const available=packs.filter(p=>p.enabled(uid));
+      if(available.length>1){
+        const menu=document.createElement('select');
+        menu.className='plan-select';
+        menu.setAttribute('aria-label','Switch downloaded module');
+        for(const other of available)menu.append(new Option(other.title,other.kind));
+        menu.value=pack.kind;
+        menu.onchange=()=>location.assign('offline.html?module='+menu.value);
+        main.append(menu);
       }
       const section=document.createElement('section');
       section.className='panel';
@@ -99,6 +105,8 @@
           db=window.supabase.createClient(PORTAL_SETTINGS.url,PORTAL_SETTINGS.key);
         }
         await pack.sync(db,uid);
+        for(const other of packs)if(other!==pack && other.enabled(uid) && !other.teacher(uid) && other.dirty(uid).length)
+          other.sync(db,uid).catch(()=>{});
         if(!valid()){location.replace('offline.html');return}
         if(id && active){
           const r=pack.record(uid,id);
@@ -114,10 +122,16 @@
     if(!valid())throw Error('This lesson is not in your assigned download.');
     const unit=pack.path(id);
     const response=await fetch(unit+'.html?safetyPack=1');
-    if(!response.ok)throw Error('Update the Safety download online.');
+    if(!response.ok)throw Error('Update this download online.');
     const template=new DOMParser().parseFromString(await response.text(),'text/html');
     const style=document.querySelector('#portalStyle');
-    style.href=conversation?directory+'conversation.css?safetyPack=1':'css/lesson.css?safetyPack=1';
+    style.href=(conversation?pack.style:'css/lesson.css')+'?safetyPack=1';
+    const money=id==='math-money-01';
+    const extra=money?'css/money.css':pack.kind==='social'?'lessons/social/communication/social.css':pack.style;
+    if(!conversation&&extra!=='css/lesson.css'){
+      const css=document.createElement('link');
+      css.rel='stylesheet';css.href=extra+'?safetyPack=1';document.head.append(css);
+    }
     document.title=template.title;
     main.innerHTML=template.querySelector('main').innerHTML;
     const back=main.querySelector('a');
@@ -126,8 +140,9 @@
     await script(unit+(conversation?'.js':'-data.js')+'?safetyPack=1');
     if(config.unit!==id)throw Error('Please update the download.');
     await script('js/audio.js?safetyPack=1');
-    if(!conversation)await script('js/reading-layout.js?safetyPack=1');
-    const engine=(conversation?directory+'conversation.js':'js/lesson-engine.js')+'?safetyPack=1';
+    if(money)await script('js/money-visuals.js?safetyPack=1');
+    if(pack.helper)await script(pack.helper+'?safetyPack=1');
+    const engine=pack.engine+'?safetyPack=1';
     window.preferLocalSafetyVoice=true;
     window.speechSynthesis?.getVoices();
     if(preview){
