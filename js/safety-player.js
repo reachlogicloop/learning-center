@@ -1,5 +1,10 @@
 (async function () {
-  const pack=window.SafetyPack, id=new URLSearchParams(location.search).get('unit');
+  const params=new URLSearchParams(location.search), id=params.get('unit');
+  const packs=window.learningPacks||[window.SafetyPack];
+  const kind=id?.split('-')[0]||params.get('module');
+  const pack=packs.find(p=>p.kind===kind)||packs.find(p=>p.enabled(p.user()))||packs[0];
+  const conversation=pack.kind==='conversation', home='offline.html?module='+pack.kind;
+  const directory='lessons/conversation/intermediate/';
   const main=document.querySelector('main');
   const script=src=>new Promise((resolve,reject)=>{
     const node=document.createElement('script');
@@ -10,34 +15,81 @@
   });
   try {
     const uid=pack.user();
-    if(!pack.enabled(uid)) throw Error('Sign in online and download Safety on this device first.');
+    const preview=pack.teacher(uid);
+    if(!pack.enabled(uid))throw Error('Sign in online and download '+pack.title+' on this device first.');
+    document.title=pack.title+' · Learning Center';
     if(!navigator.serviceWorker?.controller) throw Error('Reopen Safety from your dashboard to finish setup.');
     let db, running, timer, active=false;
-    const valid=()=>pack.enabled(uid)&&(!id||pack.allowed(uid,id));
-    const guard=()=>{if(!valid())location.replace('offline.html')};
+    const valid=()=>pack.enabled(uid)&&preview===pack.teacher(uid)&&(!id||pack.allowed(uid,id));
+    const guard=()=>{
+      if(!valid()){main.replaceChildren();location.replace('offline.html')}
+      else if(preview&&!id)display();
+    };
     window.addEventListener('storage',guard);
     window.addEventListener('pageshow',guard);
     function display(){
       if(id || !valid())return;
-      main.innerHTML='<a href="index.html">← Learning Center</a><h1>Safety</h1><section class="panel"><strong>Downloaded lessons</strong><p id="sync" role="status"></p><button id="retry">Sync now</button></section><h2>My assigned lessons</h2>';
-      document.querySelector('#sync').textContent=(navigator.onLine?'':'Offline · ')+pack.summary(uid);
-      document.querySelector('#retry').onclick=sync;
-      if(!pack.lessons(uid).length)main.append('No assigned Safety lessons. Reconnect to check for assignments.');
+      main.innerHTML='<a href="index.html">← Learning Center</a><h1>'+pack.title+'</h1>';
+      for(const other of packs)if(other!==pack&&other.enabled(uid)){
+        const switcher=document.createElement('a');
+        switcher.href='offline.html?module='+other.kind;
+        switcher.textContent='Open '+other.title+' →';
+        main.append(switcher);
+      }
+      const section=document.createElement('section');
+      section.className='panel';
+      main.append(section);
+      const summaries=pack.summaries(uid);
+      let select;
+      if(preview){
+        section.innerHTML='<strong>Teacher preview · '+pack.lessons(uid).length+' lessons</strong><p>Practice does not change student progress. Assignments and resets require an online dashboard.</p>';
+        if(summaries.length){
+          const label=document.createElement('label');
+          label.textContent='Read-only progress · '+new Date(pack.synced(uid)).toLocaleString();
+          select=document.createElement('select');
+          select.className='plan-select';
+          select.append(new Option('Choose a student',''));
+          summaries.forEach((s,i)=>select.append(new Option(s.name,String(i))));
+          label.append(select);section.append(label);
+          select.onchange=()=>main.querySelectorAll('article p').forEach((line,i)=>{
+            line.textContent=select.value===''?'':summaries[Number(select.value)].lines[i];
+          });
+        }
+      }else{
+        section.innerHTML='<strong>Downloaded lessons</strong><p id="sync" role="status"></p><button id="retry">Sync now</button>';
+        document.querySelector('#sync').textContent=(navigator.onLine?'':'Offline · ')+pack.summary(uid);
+        document.querySelector('#retry').onclick=sync;
+        if(!pack.lessons(uid).length)main.append('No assigned lessons. Reconnect to check for assignments.');
+      }
+      if(preview){
+        const filter=document.createElement('input');
+        filter.type='search';
+        filter.placeholder='Find a lesson by number or title';
+        filter.setAttribute('aria-label',filter.placeholder);
+        filter.oninput=()=>{
+          const term=filter.value.trim().toLowerCase();
+          main.querySelectorAll('article').forEach((article,i)=>{
+            article.hidden=!article.querySelector('h3').textContent.toLowerCase().includes(term)&&String(i+1)!==term;
+          });
+        };
+        section.append(filter);
+      }
       for(const item of pack.lessons(uid)){
-        const r=pack.record(uid,item.id), p=r?.payload;
+        const r=preview?null:pack.record(uid,item.id), p=r?.payload;
         const article=document.createElement('article'), title=document.createElement('h3'), info=document.createElement('p'), link=document.createElement('a');
-        title.textContent=item.title;
+        title.textContent=conversation?'Lesson '+item.id.split('-')[1]+' · '+item.title:item.title;
         const score=p?.attempts?.filter(a=>a.stage===5).at(-1);
-        info.textContent=(p?.done?.length===7?'✓ Completed':p?.seconds||p?.done?.length?'In progress':'Not started')+
+        if(!preview)info.textContent=(p?.done?.length===7?'✓ Completed':p?.seconds||p?.done?.length?'In progress':'Not started')+
           (score?' · '+score.score+'/'+score.total:'')+(r?.pending?' · Saved on device':'');
         link.href='offline.html?unit='+item.id;
         link.className='lesson-link';
-        link.textContent=p?.done?.length===7?'Review lesson':'Open lesson';
+        link.textContent=preview?'Preview lesson':p?.done?.length===7?'Review lesson':'Open lesson';
         article.append(title,info,link);
         main.append(article);
       }
     }
     function sync(){
+      if(preview)return;
       if(running)return running;
       const status=document.querySelector(id?'#saveStatus':'#sync');
       if(!navigator.onLine){display();return}
@@ -65,15 +117,34 @@
     if(!response.ok)throw Error('Update the Safety download online.');
     const template=new DOMParser().parseFromString(await response.text(),'text/html');
     const style=document.querySelector('#portalStyle');
-    style.href='css/lesson.css?safetyPack=1';
+    style.href=conversation?directory+'conversation.css?safetyPack=1':'css/lesson.css?safetyPack=1';
     document.title=template.title;
     main.innerHTML=template.querySelector('main').innerHTML;
     const back=main.querySelector('a');
-    back.href='offline.html';
+    back.href=home;
     back.textContent='← Downloaded lessons';
-    await script(unit+'-data.js?safetyPack=1');
+    await script(unit+(conversation?'.js':'-data.js')+'?safetyPack=1');
     if(config.unit!==id)throw Error('Please update the download.');
-    for(const file of ['audio','reading-layout'])await script('js/'+file+'.js?safetyPack=1');
+    await script('js/audio.js?safetyPack=1');
+    if(!conversation)await script('js/reading-layout.js?safetyPack=1');
+    const engine=(conversation?directory+'conversation.js':'js/lesson-engine.js')+'?safetyPack=1';
+    window.preferLocalSafetyVoice=true;
+    window.speechSynthesis?.getVoices();
+    if(preview){
+      const notice=document.createElement('div');
+      notice.className='teacher-preview-notice';
+      notice.textContent='Teacher preview · Practice only. Nothing is saved. ';
+      const restart=document.createElement('button');
+      restart.textContent='Restart preview';
+      restart.onclick=()=>{stopReading();location.reload()};
+      notice.append(restart);main.prepend(notice);
+      window.data={done:[],attempts:[],seconds:0};
+      window.lessonContext={preview:true,initial:window.data};
+      window.recordLearningSecond=()=>{};
+      window.save=()=>{update();return true};
+      await script(engine);
+      return;
+    }
     const session=crypto.randomUUID(), days={};
     const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
     window.data=pack.record(uid,id)?.payload||{done:[],attempts:[],seconds:0};
@@ -100,18 +171,16 @@
       }catch(e){status.textContent='Could not save. Keep this page open. '+e.message;return false}
     };
     back.onclick=e=>{if(!save())e.preventDefault()};
-    window.preferLocalSafetyVoice=true;
-    window.speechSynthesis?.getVoices();
     active=true;
-    await script('js/lesson-engine.js?safetyPack=1');
+    await script(engine);
     document.getElementById('saveStatus').textContent='Downloaded lesson';
     if(navigator.onLine)sync();
   } catch(e) {
     main.replaceChildren();
     const msg=document.createElement('p'), link=document.createElement('a');
     msg.textContent=e.message;
-    link.href=id?'offline.html':'index.html';
-    link.textContent=id?'Back to Safety':'Back to Learning Center';
+    link.href=id?home:'index.html';
+    link.textContent=id?'Back to '+pack.title:'Back to Learning Center';
     main.append(msg,link);
   }
 })();

@@ -2,7 +2,7 @@
 const app=document.getElementById('app'), cfg=window.PORTAL_SETTINGS;
 const db=window.supabase?.createClient(cfg.url,cfg.key);
 function downloadedSafety(){
- try{return !!window.SafetyPack?.enabled(SafetyPack.user())}catch{return false}
+ try{return !!window.learningPacks?.some(pack=>pack.enabled(pack.user()))}catch{return false}
 }
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function query(q){const {data,error}=await q;if(error)throw error;return data}
@@ -70,7 +70,10 @@ async function studentManagement(host,students,refresh){
 }
 async function dashboard(p){
  const teacher=p.role==='teacher';
- if(!teacher && downloadedSafety())try{await SafetyPack.sync(db,p.id)}catch{}
+ for(const pack of window.learningPacks||[])try{
+   if(!teacher && pack.teacher(p.id))pack.forgetTeacher(p.id);
+   if(!teacher && pack.enabled(p.id))await pack.sync(db,p.id);
+ }catch{}
  let plan=null,routines=[],planError=false;
  // Generate assignments before fetching units/assignments: RLS exposes newly assigned units immediately.
  if(!teacher){try{plan=await query(db.rpc('get_daily_learning_plan'))}catch(err){planError=true;console.error('Daily plan:',err)}}
@@ -90,7 +93,7 @@ async function dashboard(p){
  shell('<div class="row"><h2>Welcome, '+esc(p.name)+'</h2><button class="secondary" id="logout">Sign out</button></div>'+(teacher?'<form class="panel" id="add"><label for="module">New module name</label><input id="module" required maxlength="100"><button>Add module</button></form>':'')+(teacher?'<section id="weeklyTime" class="panel weekly-time-panel" aria-labelledby="weeklyTimeTitle"><h2 id="weeklyTimeTitle">⏱ Weekly Learning Time Summary</h2><div id="weeklyTimeBody"><p role="status">Loading weekly learning time…</p></div></section>':'')+'<div id="learningPlan"></div><div class="dashboard-intro"><h3>'+(teacher?'My Learning Center':'All My Modules')+'</h3><p>Choose a module to see its learning units.</p></div><div id="modules"></div>');
  if(teacher){const filter=element('section','panel'),label=element('label','','Student filter'),sel=element('select','plan-select'),all=element('option','','All students');all.value='';sel.append(all);for(const st of students){const opt=element('option','',st.name);opt.value=st.id;sel.append(opt)}sel.value=scope.selection;sel.onchange=async()=>{teacherStudentFilters.set(p.id,sel.value);sel.disabled=true;try{await dashboard(p)}catch(e){sel.disabled=false;message('Unable to update the student filter. Refresh and retry.')}};label.append(sel);filter.append(label,element('p','plan-note','Applies to assignments, lesson progress and weekly routines. Select All students for group assignments.'));document.getElementById('add').before(filter);const management=element('div');filter.after(management);studentManagement(management,students,()=>dashboard(p));const host=element('div');document.getElementById('learningPlan').before(host);bulkAssignment(host,modules,units,visibleStudents.filter(s=>s.active),assignedTo,record,()=>dashboard(p));}
  const act=f=>async e=>{try{await f(e);await dashboard(p)}catch(err){message('Unable to save. Please try again.')}};
- document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}login()};
+ document.getElementById('logout').onclick=async()=>{const {error}=await db.auth.signOut();if(error){message('Unable to sign out. Please try again.');return}if(teacher)for(const pack of window.learningPacks||[])pack.forgetTeacher(p.id);login()};
  if(teacher)document.getElementById('add').onsubmit=act(async e=>{e.preventDefault();const name=document.getElementById('module').value.trim();if(name)await query(db.from('modules').insert({name}))});
  if(teacher){const host=document.getElementById('weeklyTimeBody');try{if(typeof teacherWeeklyTime!=='function')throw Error('Weekly report script not loaded');teacherWeeklyTime(host,visibleStudents,scope.rows)}catch(err){host.replaceChildren(element('p','error','Weekly report could not load. Refresh this page to retry.'));console.error('Weekly learning time:',err)}}
  const planHost=document.getElementById('learningPlan');if(planError)planHost.append(element('p','error','Daily plan unavailable. Your assigned modules are still accessible.'));else if(teacher)teacherPlanner(planHost,visibleStudents,modules,units,assignments,routines);else studentPlan(planHost,p,modules,units,assignments,records,plan);
@@ -148,8 +151,9 @@ async function dashboard(p){
   target.append(box);box.addEventListener('toggle',()=>{if(box.isConnected)rememberOpenModules(stateKey,target)});
  }
  if(!target.children.length)target.textContent='No assigned lessons yet.';
- if(!teacher && window.SafetyPack)try{
-   SafetyPack.panel(db,p.id);
+ for(const pack of window.learningPacks||[])try{
+   pack.panel(db,p.id,teacher?{units,students,visible:visibleStudents,at:Date.now(),
+     describe:(sid,id)=>(assignedTo(sid,id)?'Assigned':'Not assigned')+' · '+stats(record(sid,id))}:null);
  }catch{message('Offline storage unavailable in this browser.')}
 }
 (async()=>{try{

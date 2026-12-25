@@ -1,11 +1,14 @@
-window.SafetyPack = (() => {
+function learningPack(kind) {
+  const conversation=kind==='conversation', title=conversation?'Conversation Skills':'Safety';
+  const directory=conversation?'lessons/conversation/intermediate/':'lessons/reading/safety/';
   const root = new URL('./', location.href);
-  const prefix = 'learning-safety:' + root.pathname;
-  const ids = Array.from({length:30}, (_,i) => 'safety-' + String(i+1).padStart(2,'0'));
-  const path = id => 'lessons/reading/safety/unit' + id.slice(-2);
+  const prefix = 'learning-'+kind+':' + root.pathname;
+  const ids = Array.from({length:conversation?120:30}, (_,i) => kind+'-' + String(i+1).padStart(2,'0'));
+  const path = id => directory+'unit' + id.split('-')[1];
   const assets = ['offline.html','safety.webmanifest','safety.svg','css/portal.css','css/lesson.css',
-    'js/settings.js','js/safety-pack.js','js/safety-player.js','js/audio.js','js/reading-layout.js','js/lesson-engine.js',
-    ...ids.flatMap(id => [path(id)+'.html', path(id)+'-data.js'])];
+    'js/settings.js','js/safety-pack.js','js/safety-player.js','js/audio.js',
+    ...(conversation?[directory+'conversation.js',directory+'conversation.css']:['js/reading-layout.js','js/lesson-engine.js']),
+    ...ids.flatMap(id => [path(id)+'.html', path(id)+(conversation?'.js':'-data.js')])];
   const read = key => JSON.parse(localStorage.getItem(key) || 'null');
   const write = (key,value) => localStorage.setItem(key,JSON.stringify(value));
   function user() {
@@ -15,6 +18,20 @@ window.SafetyPack = (() => {
   const key = uid => prefix + ':' + uid;
   const enabled = uid => !!uid && user() === uid && !!read(key(uid));
   const lessons = uid => read(key(uid))?.lessons || [];
+  const teacher = uid => enabled(uid) && read(key(uid)).role==='teacher';
+  const summaries = uid => teacher(uid)?read(key(uid)).summaries||[]:[];
+  function forgetTeacher(uid) {
+    if(read(key(uid))?.role==='teacher')localStorage.removeItem(key(uid));
+  }
+  function saveTeacher(uid,source,selected) {
+    if(user()!==uid)throw Error('Sign in again.');
+    const catalog=ids.map(id=>source.units.find(u=>u.id===id));
+    if(catalog.some(u=>!u))throw Error('Incomplete catalog. Reload the dashboard.');
+    const summaries=source.students.filter(s=>s.active!==false && selected.includes(s.id)).map(s=>({
+      id:s.id,name:s.name,lines:ids.map(id=>source.describe(s.id,id))
+    }));
+    write(key(uid),{role:'teacher',lessons:catalog.map(({id,title})=>({id,title})),summaries,synced:source.at});
+  }
   const unitKey = (uid,id) => key(uid)+':'+id;
   const record = (uid,id) => read(unitKey(uid,id));
   const dirty = uid => ids.filter(id => record(uid,id)?.pending);
@@ -61,7 +78,7 @@ window.SafetyPack = (() => {
     return {lessons:units.filter(u=>assigned.some(a=>a.unit_id===u.id)), rows};
   }
   function stage(uid,id,payload,session,days,previous) {
-    if(!allowed(uid,id)) throw Error('Access changed.');
+    if(teacher(uid)||!allowed(uid,id)) throw Error('Access changed.');
     const r=record(uid,id);
     if(!r || r.reset !== (payload.resetVersion??0)) throw Error('Lesson reset. Reopen it.');
     if(previous!==undefined && stamp(r.payload)!==previous) throw Error('New progress is available. Reopen this lesson.');
@@ -109,11 +126,11 @@ window.SafetyPack = (() => {
     write(k,now);
   }
   async function refresh(db,uid,install=false) {
-    if(!install && !enabled(uid)) return;
+    if(teacher(uid)||(!install && !enabled(uid))) return;
     const {session}=await result(db.auth.getSession());
     if(session?.user.id!==uid) throw Error('Sign in again to sync.');
     const latest=await snapshot(db,uid);
-    if(!install && !enabled(uid)) return;
+    if(teacher(uid)||(!install && !enabled(uid))) return;
     const k=key(uid), info=read(k)||{};
     info.lessons=latest.lessons;
     info.conflicts=[];
@@ -145,24 +162,39 @@ window.SafetyPack = (() => {
     const info=read(key(uid)), count=dirty(uid).length;
     return (count ? count+' waiting to sync. ' : '')+'Last synced '+(info?.synced?new Date(info.synced).toLocaleString():'—')+'. '+(info?.note||'');
   }
-  function panel(db,uid) {
+  function panel(db,uid,source) {
+    const preview=!!source;
+    const selected=source?.visible.filter(s=>s.active!==false).map(s=>s.id)||[];
+    if(preview && teacher(uid))saveTeacher(uid,source,summaries(uid).map(s=>s.id));
+    const home='offline.html?module='+kind;
     const host=document.createElement('section');
     host.className='panel';
-    host.innerHTML='<h3>Safety · Offline learning</h3><p role="status"></p><div class="row"></div><small>Use a personal device. Stay signed in and test the Listen button offline before travel. Your device needs an offline voice. Reconnect within 31 days to sync learning time.</small>';
+    host.innerHTML='<h3>'+title+' · Offline learning</h3><p role="status"></p><div class="row"></div><small>Use a personal device. Stay signed in and test the Listen button offline before travel. Your device needs an offline voice. Reconnect within 31 days to sync learning time.</small>';
+    let include;
+    if(preview){
+      host.querySelector('small').textContent='Teacher previews never save scores or time. Use a private device. Sign out to clear offline teacher access and saved student summaries.';
+      const label=document.createElement('label');
+      include=document.createElement('input');
+      include.type='checkbox';
+      include.disabled=!selected.length;
+      label.append(include,' Include progress for the filtered students ('+selected.length+') on this device');
+      host.querySelector('div').before(label);
+    }
     document.getElementById('learningPlan').after(host);
     const status=host.querySelector('p'), actions=host.querySelector('div');
     function draw(){
       const ready=enabled(uid);
       for(const link of document.querySelectorAll('a.lesson-link')){
         const href=link.dataset.safetyOriginal||link.getAttribute('href');
-        const match=href?.match(/^lessons\/reading\/safety\/unit(\d\d)\.html$/);
-        if(!match)continue;
+        const id=ids.find(id=>href===path(id)+'.html'+(preview?'?preview=1':''));
+        if(!id)continue;
         link.dataset.safetyOriginal=href;
-        const id='safety-'+match[1];
-        link.href=ready&&allowed(uid,id)?'offline.html?unit='+id:href;
+        link.href=ready&&allowed(uid,id)?home+'&unit='+id:href;
       }
       actions.replaceChildren();
-      status.textContent=ready?'Downloaded · '+lessons(uid).length+' assigned. '+summary(uid):'Download all 30 lessons. Only your assigned lessons will appear.';
+      if(preview){
+        status.textContent=ready?lessons(uid).length+' previews · '+summaries(uid).length+' student summaries · Updated '+new Date(read(key(uid)).synced).toLocaleString():'Download all '+ids.length+' lessons for offline preview and practice.';
+      }else status.textContent=ready?'Downloaded · '+lessons(uid).length+' assigned. '+summary(uid):'Download all '+ids.length+' lessons. Only your assigned lessons will appear.';
       function button(label,fn){
         const b=document.createElement('button');
         b.textContent=label;
@@ -172,14 +204,21 @@ window.SafetyPack = (() => {
         };
         actions.append(b);
       }
-      if(ready) button('Open offline lessons',()=>location.assign('offline.html'));
+      if(ready) button(preview?'Open offline previews':'Open offline lessons',()=>location.assign(home));
       button(ready?'Update download':'Download module',()=>serial(async()=>{
         status.textContent='Preparing download…';
-        await download((n,total)=>status.textContent='Downloading Safety · '+Math.round(100*n/total)+'%');
-        await refresh(db,uid,true);
+        await download((n,total)=>status.textContent='Downloading '+title+' · '+Math.round(100*n/total)+'%');
+        if(preview)saveTeacher(uid,source,include.checked?selected:[]);
+        else await refresh(db,uid,true);
       }));
       if(ready) {
-        button('Sync now',async()=>{await sync(db,uid);location.reload()});
+        if(preview){
+          if(selected.length)button('Save filtered progress',()=>{
+            if(confirm('Replace saved summaries with progress for '+selected.length+' filtered students on this device?'))saveTeacher(uid,source,selected);
+          });
+          if(summaries(uid).length)button('Clear saved summaries',()=>{include.checked=false;saveTeacher(uid,source,[])});
+          button('Refresh from server',()=>location.reload());
+        }else button('Sync now',async()=>{await sync(db,uid);location.reload()});
         for(const id of read(key(uid)).conflicts||[])button('Review '+id,()=>serial(async()=>{
           const r=record(uid,id);
           if(!r?.pending || !enabled(uid))return;
@@ -191,7 +230,7 @@ window.SafetyPack = (() => {
         }));
         button('Remove download',()=>serial(async()=>{
           if(dirty(uid).length) throw Error('Sync your work before removing this download.');
-          if(!confirm('Remove Safety from this device? Your online progress will stay saved.')) return;
+          if(!confirm('Remove '+title+' from this device? Your online progress will stay saved.')) return;
           localStorage.removeItem(key(uid));
           for(const id of ids)localStorage.removeItem(unitKey(uid,id));
           if(!Object.keys(localStorage).some(k=>k.startsWith(prefix+':'))) {
@@ -201,7 +240,10 @@ window.SafetyPack = (() => {
       }
     }
     draw();
-    window.addEventListener('online',()=>{if(host.isConnected&&enabled(uid))sync(db,uid).then(draw).catch(()=>{})});
+    if(!preview)window.addEventListener('online',()=>{if(host.isConnected&&enabled(uid))sync(db,uid).then(draw).catch(()=>{})});
   }
-  return {enabled,allowed,user,lessons,record,stage,sync,summary,panel,path,dirty};
-})();
+  return {enabled,synced:uid=>read(key(uid))?.synced,kind,title,teacher,forgetTeacher,summaries,allowed,user,lessons,record,stage,sync,summary,panel,path,dirty};
+}
+window.SafetyPack=learningPack('safety');
+window.ConversationPack=learningPack('conversation');
+window.learningPacks=[window.SafetyPack,window.ConversationPack];
