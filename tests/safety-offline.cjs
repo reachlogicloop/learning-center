@@ -28,7 +28,7 @@ const env={URL,URLSearchParams,Response,crypto,console,localStorage,caches,fetch
  navigator:{serviceWorker:{register:async()=>{},ready:true,controller:{scriptURL:root+'safety-sw.js'}}},setTimeout,clearTimeout};
 env.window=env;
 const context=vm.createContext(env);
-vm.runInContext(code('js/safety-pack.js').replace('return {enabled,','return {download,refresh,enabled,'),context);
+vm.runInContext(code('js/safety-pack.js').replace('return {enabled,','return {ids,download,refresh,enabled,'),context);
 const pack=env.SafetyPack;
 let worker;
 vm.runInNewContext(code('safety-sw.js'),{URL,caches,fetch,Response,self:{registration:{scope:root},addEventListener(name,fn){if(name==='fetch')worker=fn}}});
@@ -64,7 +64,7 @@ const db={auth:{getSession:async()=>({data:{session:{user:{id:uid}}}})},
  const link={dataset:{},getAttribute(){return 'lessons/reading/safety/unit01.html'}};
  const box={before(){},children:[],replaceChildren(){this.children=[]},append(x){this.children.push(x)}};
  const panel={querySelector:s=>s==='div'?box:{}};
- env.document={createElement:t=>t==='section'?panel:{},getElementById:()=>({after(){}}),querySelectorAll:()=>[link]};
+ env.document={createElement:t=>t==='section'?panel:{},getElementById:k=>k==='offlineManager'?null:{after(){}},querySelectorAll:()=>[link]};
  env.addEventListener=()=>{};
  pack.panel(db,uid);
  assert.equal(link.href,'offline.html?module=safety&unit=safety-01');
@@ -112,10 +112,15 @@ const db={auth:{getSession:async()=>({data:{session:{user:{id:uid}}}})},
  network=true;fail=false;login('teacher');
  const teacherId='teacher',conversation=env.ConversationPack;
  const dialogs=Array.from({length:120},(_,i)=>({id:'conversation-'+String(i+1).padStart(2,'0'),title:'Conversation '+(i+1)}));
- const school={students:[{id:'a',name:'A'},{id:'b',name:'B'}],visible:[{id:'a',name:'A'}],units:[...units,...dialogs],at:Date.now(),describe:(sid,unit)=>sid+' '+unit+' completed'};
- const node=()=>({children:[],append(...children){this.children.push(...children)},replaceChildren(){this.children=[]},prepend(){},before(){},addEventListener(k,f){this[k]=f},setAttribute(){},classList:{add(){},remove(){}},scrollIntoView(){}});
+ const additional=env.learningPacks.filter(p=>![pack,conversation].includes(p));
+ const others=additional.flatMap(p=>p.ids.map(id=>({id,title:id})));
+ assert.equal(others.length,357);
+ assert(!env.learningPacks.some(p=>p.ids.some(id=>id.startsWith('critical-thinking'))));
+ for(const level of ['beginner','intermediate'])assert.equal(request('lessons/critical-thinking/'+level+'/unit01.html','navigate'),undefined);
+ const school={students:[{id:'a',name:'A'},{id:'b',name:'B'}],visible:[{id:'a',name:'A'}],units:[...units,...dialogs,...others],at:Date.now(),describe:(sid,unit)=>sid+' '+unit+' completed'};
+ const node=()=>({style:{setProperty(){}},dataset:{},children:[],append(...children){this.children.push(...children)},replaceChildren(){this.children=[]},prepend(){},before(){},addEventListener(k,f){this[k]=f},setAttribute(){},classList:{add(){},remove(){}},scrollIntoView(){}});
  env.document.createElement=t=>t==='section'?panel:node();
- for(const course of [pack,conversation]){
+ for(const course of env.learningPacks){
   course.panel(null,teacherId,school);
   const click=async label=>box.children.find(b=>b.textContent===label).onclick();
   await click('Download module');
@@ -132,10 +137,10 @@ const db={auth:{getSession:async()=>({data:{session:{user:{id:uid}}}})},
  const saved=JSON.stringify(localStorage);
  async function openLesson(item,preview){
   const elements={},el=k=>elements[k]??={...node(),querySelector:el,querySelectorAll:()=>[]};
-  const document={querySelector:k=>k==='.feedback .next'?null:el(k),getElementById:el,addEventListener(){},createElement:node,body:{append(node){
+  const document={querySelector:k=>k==='.feedback .next'?null:el(k),getElementById:el,addEventListener(){},createElement:node,createElementNS:node,head:node(),body:{append(node){
     request(node.src).then(r=>r.text()).then(src=>{vm.runInContext(src,view);node.onload()}).catch(e=>{console.error(e);node.onerror()})
   }}};
-  const win={...env,location:{href:root+'offline.html',search:'?unit='+item.id},fetch:request,requestAnimationFrame:f=>f(),scrollTo(){},document,setInterval(){},DOMParser:class{parseFromString(s){assert.match(s,/<main hidden>/);return document}}};
+  const win={...env,location:{href:root+'offline.html',search:'?unit='+item.id},fetch:request,MutationObserver:class{observe(){}},requestAnimationFrame:f=>f(),scrollTo(){},document,setInterval(){},DOMParser:class{parseFromString(s){assert.match(s,/<main hidden>/);return document}}};
   win.window=win;
   const view=vm.createContext(win);
   await vm.runInContext(code('js/safety-player.js').replace('main.replaceChildren();','throw e;'),view);
@@ -162,6 +167,9 @@ const db={auth:{getSession:async()=>({data:{session:{user:{id:uid}}}})},
       assert.equal(win.data.seconds,0);
       assert.equal(win.data.done.length,7);
     }else vm.runInContext('state.answers.push(0);recordLearningSecond();save()',view);
+  }else if(/^(chess|piano)-/.test(item.id)){
+    assert(el('content').children.length>0);
+    vm.runInContext('recordLearningSecond();save()',view);
   }else{
     assert.match(el('content').innerHTML,/Learn the words/);
     vm.runInContext('recordLearningSecond();data.done.push(0);save()',view);
@@ -170,7 +178,7 @@ const db={auth:{getSession:async()=>({data:{session:{user:{id:uid}}}})},
  for(const item of school.units)await openLesson(item,true);
  assert.equal(JSON.stringify(localStorage),saved);
  login(uid);assert.equal(conversation.summaries(teacherId).length,0);
- login(teacherId);conversation.forgetTeacher(teacherId);pack.forgetTeacher(teacherId);
+ login(teacherId);for(const course of env.learningPacks)course.forgetTeacher(teacherId);
  assert(!conversation.enabled(teacherId));assert(!pack.enabled(teacherId));
  login(uid);assigned=[dialogs[0]];rows=[];
  const dialogDB={...db,from(t){if(t!=='units')return db.from(t);return {select:()=>({in:()=>({order:()=>({data:dialogs})})})}}};
@@ -180,5 +188,36 @@ const db={auth:{getSession:async()=>({data:{session:{user:{id:uid}}}})},
  assert.equal(conversation.record(uid,dialogs[0].id).payload.dialogue.answers.length,1);
  await conversation.sync(dialogDB,uid);
  assert.equal(rows[0].payload.dialogue.answers.length,1);
- console.log('PASS: teacher downloads, filtered summaries, all 150 teacher previews without writes, logout, assigned conversation resume and sync');
+ for(const course of additional){
+   const lessons=course.ids.map(id=>({id,title:id}));
+   assigned=[lessons[0]];rows=[];
+   const client={...db,from(t){if(t!=='units')return db.from(t);return {select:()=>({in:()=>({order:()=>({data:lessons})})})}}};
+   await course.refresh(client,uid,true);
+   assert(!course.allowed(uid,lessons[1].id));
+   const file=course.path(lessons[0].id)+'.html';
+   assert.equal(new URL((await request(file,'navigate')).headers.get('location')).searchParams.get('lesson'),file);
+   await openLesson(lessons[0],false);
+   assert(course.record(uid,lessons[0].id).pending);
+   await course.fromDashboard(uid,lessons,()=>false,()=>null);
+   assert(course.record(uid,lessons[0].id).pending);
+   await course.sync(client,uid);
+   assert.equal(rows[0].unit_id,lessons[0].id);
+   assert.equal(course.dirty(uid).length,0);
+   await course.fromDashboard(uid,lessons,(_,id)=>id===lessons[1].id,()=>null);
+   assert(!course.allowed(uid,lessons[0].id));
+   assert(course.allowed(uid,lessons[1].id));
+ }
+ const manager=node(),menu=node(),handlers=[];
+ menu.value='safety';menu.addEventListener=(_,fn)=>handlers.push(fn);
+ env.Option=function(text,value){return {text,value}};
+ env.document.getElementById=k=>k==='offlineManager'?manager:menu;
+ env.document.createElement=()=>({...node(),querySelector:()=>node()});
+ for(const course of env.learningPacks)course.panel(db,uid);
+ assert.equal(menu.children.length,11);
+ for(const option of menu.children){
+   menu.value=option.value;handlers.forEach(fn=>fn());
+   const shown=manager.children.filter(x=>!x.hidden);
+   assert.equal(shown.length,1);assert.equal(shown[0].dataset.pack,menu.value);
+ }
+ console.log('PASS: teacher downloads, filtered summaries, all 507 teacher previews without writes, logout, assigned conversation resume and sync');
 })().catch(e=>{console.error(e);process.exitCode=1});

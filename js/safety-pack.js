@@ -1,14 +1,19 @@
-function learningPack(kind) {
-  const conversation=kind==='conversation', title=conversation?'Conversation Skills':'Safety';
-  const directory=conversation?'lessons/conversation/intermediate/':'lessons/reading/safety/';
-  const root = new URL('./', location.href);
-  const prefix = 'learning-'+kind+':' + root.pathname;
-  const ids = Array.from({length:conversation?120:30}, (_,i) => kind+'-' + String(i+1).padStart(2,'0'));
-  const path = id => directory+'unit' + id.split('-')[1];
-  const assets = ['offline.html','safety.webmanifest','safety.svg','css/portal.css','css/lesson.css',
-    'js/settings.js','js/safety-pack.js','js/safety-player.js','js/audio.js',
-    ...(conversation?[directory+'conversation.js',directory+'conversation.css']:['js/reading-layout.js','js/lesson-engine.js']),
-    ...ids.flatMap(id => [path(id)+'.html', path(id)+(conversation?'.js':'-data.js')])];
+function learningPack(kind,title,moduleId,entries) {
+  const root=new URL('./',location.href);
+  const prefix='learning-'+kind+':'+root.pathname;
+  const paths=new Map(entries), ids=[...paths.keys()], path=id=>paths.get(id);
+  const byPath=new Map(entries.map(([id,file])=>[file+'.html',id]));
+  const conversation=kind==='conversation', directory='lessons/conversation/intermediate/';
+  const player={
+    conversation:[directory+'conversation.js',directory+'conversation.css'],
+    piano:['js/piano-engine.js','css/piano.css'],
+    chess:['js/chess-engine.js','css/chess.css','js/chess-rules.js']
+  }[kind]||['js/lesson-engine.js','css/lesson.css','js/reading-layout.js'];
+  const [engine,style,helper]=player;
+  const extras={social:['lessons/social/communication/social.css'],vocational:['css/money.css','js/money-visuals.js']}[kind]||[];
+  const assets=[...new Set(['offline.html','safety.webmanifest','safety.svg','css/portal.css','css/lesson.css',
+    'js/settings.js','js/safety-pack.js','js/safety-player.js','js/audio.js',...player,...extras,
+    ...ids.flatMap(id=>[path(id)+'.html',path(id)+(conversation?'.js':'-data.js')])])];
   const read = key => JSON.parse(localStorage.getItem(key) || 'null');
   const write = (key,value) => localStorage.setItem(key,JSON.stringify(value));
   function user() {
@@ -46,7 +51,7 @@ function learningPack(kind) {
     });
     if(!navigator.serviceWorker.controller.scriptURL.endsWith('/safety-sw.js')) throw Error('Refresh this page before downloading.');
     const index = await caches.open(prefix);
-    const name = prefix + '/pack-' + crypto.randomUUID();
+    const name = prefix + '/pack-v3-' + Date.now()+'-'+crypto.randomUUID();
     const pack = await caches.open(name);
     try {
       for (let i=0;i<assets.length;i+=5) {
@@ -158,6 +163,22 @@ function learningPack(kind) {
   }
   const serial = fn => navigator.locks ? navigator.locks.request(prefix,fn) : fn();
   const sync = (db,uid) => serial(()=>refresh(db,uid));
+  // Reuse the authenticated dashboard rows after the daily plan runs. Never replace queued edits.
+  function fromDashboard(uid,units,assignedTo,recordFor){
+    return serial(()=>{
+      if(!enabled(uid)||teacher(uid)||dirty(uid).length)return;
+      const info=read(key(uid));
+      info.lessons=units.filter(u=>paths.has(u.id)&&assignedTo(uid,u.id))
+        .map(({id,title})=>({id,title})).sort((a,b)=>ids.indexOf(a.id)-ids.indexOf(b.id));
+      const assigned=new Set(info.lessons.map(u=>u.id));
+      for(const id of ids){
+        if(!assigned.has(id))localStorage.removeItem(unitKey(uid,id));
+        else write(unitKey(uid,id),clean(recordFor(uid,id)?.payload||null));
+      }
+      info.synced=Date.now();
+      write(key(uid),info);
+    });
+  }
   function summary(uid){
     const info=read(key(uid)), count=dirty(uid).length;
     return (count ? count+' waiting to sync. ' : '')+'Last synced '+(info?.synced?new Date(info.synced).toLocaleString():'—')+'. '+(info?.note||'');
@@ -180,13 +201,26 @@ function learningPack(kind) {
       label.append(include,' Include progress for the filtered students ('+selected.length+') on this device');
       host.querySelector('div').before(label);
     }
-    document.getElementById('learningPlan').after(host);
+    const manager=document.getElementById('offlineManager');
+    if(manager){
+      const menu=document.getElementById('offlineSelection');
+      host.dataset.pack=kind;
+      host.className='offline-choice';
+      const option=new Option(title,kind);
+      menu.append(option);
+      manager.append(host);
+      const choose=()=>{host.hidden=menu.value!==kind};
+      menu.addEventListener('change',choose);
+      choose();
+      host.option=option;
+    }else document.getElementById('learningPlan').after(host);
     const status=host.querySelector('p'), actions=host.querySelector('div');
     function draw(){
       const ready=enabled(uid);
+      if(host.option)host.option.textContent=title+' · '+ids.length+' lessons'+(ready?' · Downloaded':'');
       for(const link of document.querySelectorAll('a.lesson-link')){
         const href=link.dataset.safetyOriginal||link.getAttribute('href');
-        const id=ids.find(id=>href===path(id)+'.html'+(preview?'?preview=1':''));
+        const id=byPath.get(href?.split('?')[0]);
         if(!id)continue;
         link.dataset.safetyOriginal=href;
         link.href=ready&&allowed(uid,id)?home+'&unit='+id:href;
@@ -242,8 +276,25 @@ function learningPack(kind) {
     draw();
     if(!preview)window.addEventListener('online',()=>{if(host.isConnected&&enabled(uid))sync(db,uid).then(draw).catch(()=>{})});
   }
-  return {enabled,synced:uid=>read(key(uid))?.synced,kind,title,teacher,forgetTeacher,summaries,allowed,user,lessons,record,stage,sync,summary,panel,path,dirty};
+  return {enabled,fromDashboard,moduleId,engine,style,helper,lookup:file=>byPath.get(file),synced:uid=>read(key(uid))?.synced,kind,title,teacher,forgetTeacher,summaries,allowed,user,lessons,record,stage,sync,summary,panel,path,dirty};
 }
-window.SafetyPack=learningPack('safety');
-window.ConversationPack=learningPack('conversation');
-window.learningPacks=[window.SafetyPack,window.ConversationPack];
+function series(dir,source,n){
+  const num=i=>String(i+1).padStart(2,'0');
+  const ids=Array.isArray(source)?source:Array.from({length:n},(_,i)=>source+num(i));
+  return ids.map((id,i)=>[id,dir+'/unit'+num(i)]);
+}
+window.learningPacks=[
+  learningPack('safety',"Safety",1,series('lessons/reading/safety','safety-',30)),
+  learningPack('vocational',"Functional Math-Vocational Skills",2,[["math-money-01","lessons/math/money/unit01"],["math-voc-01","lessons/math/vocational/unit01"],["math-voc-02","lessons/math/vocational/unit02"],["math-voc-03","lessons/math/vocational/unit03"],["math-voc-04","lessons/math/vocational/unit04"],["math-voc-05","lessons/math/vocational/unit05"],["math-voc-06","lessons/math/vocational/unit06"],["math-voc-07","lessons/math/vocational/unit07"],["math-voc-08","lessons/math/vocational/unit08"],["math-voc-09","lessons/math/vocational/unit09"],["math-voc-10","lessons/math/vocational/unit10"],["math-voc-11","lessons/math/vocational/unit11"],["math-voc-12","lessons/math/vocational/unit12"],["math-voc-13","lessons/math/vocational/unit13"],["math-voc-14","lessons/math/vocational/unit14"],["math-voc-15","lessons/math/vocational/unit15"],["math-voc-16","lessons/math/vocational/unit16"],["math-voc-17","lessons/math/vocational/unit17"],["math-voc-18","lessons/math/vocational/unit18"],["math-voc-19","lessons/math/vocational/unit19"],["math-voc-20","lessons/math/vocational/unit20"],["math-voc-21","lessons/math/vocational/unit21"],["math-voc-22","lessons/math/vocational/unit22"],["math-voc-23","lessons/math/vocational/unit23"],["math-voc-24","lessons/math/vocational/unit24"],["math-voc-25","lessons/math/vocational/unit25"],["math-voc-26","lessons/math/vocational/unit26"],["math-voc-27","lessons/math/vocational/unit27"],["math-voc-28","lessons/math/vocational/unit28"],["math-voc-29","lessons/math/vocational/unit29"],["math-voc-30","lessons/math/vocational/unit30"],["math-voc-31","lessons/math/vocational/unit31"],["math-voc-32","lessons/math/vocational/unit32"],["math-voc-33","lessons/math/vocational/unit33"],["math-voc-34","lessons/math/vocational/unit34"],["math-voc-35","lessons/math/vocational/unit35"],["math-voc-36","lessons/math/vocational/unit36"],["math-voc-37","lessons/math/vocational/unit37"],["math-voc-38","lessons/math/vocational/unit38"],["math-voc-39","lessons/math/vocational/unit39"],["math-voc-40","lessons/math/vocational/unit40"]]),
+  learningPack('daily',"Daily Living-Functional Skills",3,series('lessons/reading/daily-living','daily-',70)),
+  learningPack('cooking',"Cooking & Eating-Functional Reading",4,series('lessons/reading/cooking','cooking-',10)),
+  learningPack('social',"Social Skills",5,series('lessons/social/communication','social-',45)),
+  learningPack('piano',"Piano",6,series('lessons/piano/music','piano-',26)),
+  learningPack('chess',"Chess",7,series('lessons/chess/checkmate','chess-mate-',30)),
+  learningPack('technology',"Technology Functional Reading",9,series('lessons/reading/technology','technology-',75)),
+  learningPack('community',"Community-Functional Reading",10,series('lessons/reading/community','community-',20)),
+  learningPack('time',"Time-Functional Math",16,series('lessons/math/time','math-time-',40)),
+  learningPack('conversation',"Conversation Skills",20,series('lessons/conversation/intermediate',["conversation-01","conversation-02","conversation-03","conversation-04","conversation-05","conversation-06","conversation-07","conversation-08","conversation-09","conversation-10","conversation-11","conversation-12","conversation-13","conversation-14","conversation-15","conversation-16","conversation-17","conversation-18","conversation-19","conversation-20","conversation-21","conversation-22","conversation-23","conversation-24","conversation-25","conversation-26","conversation-27","conversation-28","conversation-29","conversation-30","conversation-31","conversation-32","conversation-33","conversation-34","conversation-35","conversation-36","conversation-37","conversation-38","conversation-39","conversation-40","conversation-41","conversation-42","conversation-43","conversation-44","conversation-45","conversation-46","conversation-47","conversation-48","conversation-49","conversation-50","conversation-51","conversation-52","conversation-53","conversation-54","conversation-55","conversation-56","conversation-57","conversation-58","conversation-59","conversation-60","conversation-61","conversation-62","conversation-63","conversation-64","conversation-65","conversation-66","conversation-67","conversation-68","conversation-69","conversation-70","conversation-71","conversation-72","conversation-73","conversation-74","conversation-75","conversation-76","conversation-77","conversation-78","conversation-79","conversation-80","conversation-81","conversation-82","conversation-83","conversation-84","conversation-85","conversation-86","conversation-87","conversation-88","conversation-89","conversation-90","conversation-91","conversation-92","conversation-93","conversation-94","conversation-95","conversation-96","conversation-97","conversation-98","conversation-99","conversation-100","conversation-101","conversation-102","conversation-103","conversation-104","conversation-105","conversation-106","conversation-107","conversation-108","conversation-109","conversation-110","conversation-111","conversation-112","conversation-113","conversation-114","conversation-115","conversation-116","conversation-117","conversation-118","conversation-119","conversation-120"]))
+];
+window.SafetyPack=window.learningPacks.find(p=>p.kind==='safety');
+window.ConversationPack=window.learningPacks.find(p=>p.kind==='conversation');
