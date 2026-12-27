@@ -1,6 +1,7 @@
 'use strict';
 const app=document.getElementById('app'), cfg=window.PORTAL_SETTINGS;
 const db=window.supabase?.createClient(cfg.url,cfg.key);
+function studentOfflineVisible(p){return p?.role==='student' && String(p.name).trim().toLowerCase()==='nishita'}
 function hasOfflineModules(){
  try{return !!window.learningPacks?.some(pack=>pack.enabled(pack.user()))}catch{return false}
 }
@@ -151,14 +152,17 @@ async function dashboard(p){
   target.append(box);box.addEventListener('toggle',()=>{if(box.isConnected)rememberOpenModules(stateKey,target)});
  }
  if(!target.children.length)target.textContent='No assigned lessons yet.';
- if(window.learningPacks?.length){
-   const manager=element('section','panel');
+ const showStudentOffline=studentOfflineVisible(p);
+ if(window.learningPacks?.length&&(teacher||showStudentOffline)){
+   const manager=element(teacher?'section':'details','panel');
    manager.id='offlineManager';
-   manager.innerHTML='<h2>Offline downloads</h2><label for="offlineSelection">Choose a module</label><select id="offlineSelection" class="plan-select"></select>';
+   manager.innerHTML=(teacher?'<h2>Offline downloads</h2>':'<summary>Offline downloads</summary>')+'<div class="offline-manager-body"><label for="offlineSelection">Choose a module</label><select id="offlineSelection" class="plan-select"></select></div>';
+   if(!teacher)manager.open=false;
    if(teacher&&modules.some(m=>m.id===8)&&!units.some(u=>u.module_id===8))manager.append(element('small','plan-note','Health & Wellness has no lessons yet.'));
-   document.getElementById('learningPlan').after(manager);
+   if(teacher)document.getElementById('learningPlan').after(manager);else target.after(manager);
  }
  for(const pack of window.learningPacks||[])try{
+   if(!teacher && !showStudentOffline)continue;
    if(!teacher && pack.enabled(p.id))await pack.fromDashboard(p.id,units,assignedTo,record);
    pack.panel(db,p.id,teacher?{units,students,visible:visibleStudents,at:Date.now(),
      describe:(sid,id)=>(assignedTo(sid,id)?'Assigned':'Not assigned')+' · '+stats(record(sid,id))}:null);
