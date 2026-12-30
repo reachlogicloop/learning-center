@@ -8,3 +8,5 @@ const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Which Hand Wins?";
 const conceptExamples=["Hand A has one pair of aces. Hand B has only a king high. One pair beats high card, so A wins.","Look at the example cards above. Say the rule in your own words."];
 
+
+practiceLayout.blocks.push({type:'title',text:'Poker hand ranking: strongest to weakest'},{type:'table',headers:['Rank','Hand'],rows:[['1','Royal Flush'],['2','Straight Flush'],['3','Four of a Kind'],['4','Full House'],['5','Flush'],['6','Straight'],['7','Three of a Kind'],['8','Two Pair'],['9','One Pair'],['10','High Card']]});
