@@ -7,3 +7,7 @@ const quizzes={"1":[{"s":"What hand is shown? 10♥ J♥ Q♥ K♥ A♥","a":["R
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Royal Flush";
 const conceptExamples=["Royal flush: ten, jack, queen, king and ace of the same suit. It is the highest straight flush.","Look at the example cards above. Say the rule in your own words."];
+
+const alternateHands=["10♣ J♣ Q♣ K♣ A♣","10♦ J♦ Q♦ K♦ A♦","10♠ J♠ Q♠ K♠ A♠"];
+[3,4,5].forEach((stage,j)=>{const cards=alternateHands[j];quizzes[stage][0].cards=cards.split(' ');quizzes[stage][0].s='What hand is shown? '+cards;});
+quizzes[1][0].cards=["10♥","J♥","Q♥","K♥","A♥"];

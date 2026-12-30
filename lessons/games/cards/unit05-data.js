@@ -7,3 +7,7 @@ const quizzes={"1":[{"s":"What hand is shown? A♠ K♥ 9♣ 6♦ 3♠","a":["Hi
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="High Card";
 const conceptExamples=["High card: no pair or other stronger pattern. The highest card matters.","Look at the example cards above. Say the rule in your own words."];
+
+const alternateHands=["K♣ Q♦ 10♠ 7♥ 2♣","A♦ J♣ 8♠ 5♥ 3♦","Q♣ 10♦ 8♠ 6♥ 4♣"];
+[3,4,5].forEach((stage,j)=>{const cards=alternateHands[j];quizzes[stage][0].cards=cards.split(' ');quizzes[stage][0].s='What hand is shown? '+cards;});
+quizzes[1][0].cards=["A♠","K♥","9♣","6♦","3♠"];

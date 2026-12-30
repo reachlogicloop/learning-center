@@ -7,3 +7,7 @@ const quizzes={"1":[{"s":"What hand is shown? J♠ J♥ 4♣ 4♦ 9♠","a":["Tw
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Two Pair";
 const conceptExamples=["Two pair: two different pairs and one extra card.","Look at the example cards above. Say the rule in your own words."];
+
+const alternateHands=["8♣ 8♦ 3♠ 3♥ A♣","10♦ 10♣ 6♠ 6♥ K♦","A♣ A♦ 5♠ 5♥ 9♣"];
+[3,4,5].forEach((stage,j)=>{const cards=alternateHands[j];quizzes[stage][0].cards=cards.split(' ');quizzes[stage][0].s='What hand is shown? '+cards;});
+quizzes[1][0].cards=["J♠","J♥","4♣","4♦","9♠"];

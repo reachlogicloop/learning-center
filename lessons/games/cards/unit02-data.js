@@ -7,3 +7,4 @@ const quizzes={"1":[{"s":"Which suit is red?","a":["Hearts","Clubs","Spades","Ne
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Suits and Colors";
 const conceptExamples=["Hearts and diamonds are red. Clubs and spades are black. Each suit has 13 cards.","Look at the example cards above. Say the rule in your own words."];
+

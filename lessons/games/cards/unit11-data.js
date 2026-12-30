@@ -7,3 +7,7 @@ const quizzes={"1":[{"s":"What hand is shown? K♠ K♥ K♦ 3♣ 3♥","a":["Fu
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Full House";
 const conceptExamples=["Full house: three cards of one rank and two of another rank.","Look at the example cards above. Say the rule in your own words."];
+
+const alternateHands=["8♣ 8♦ 8♠ K♥ K♣","Q♦ Q♣ Q♠ 6♥ 6♦","5♣ 5♦ 5♠ A♥ A♣"];
+[3,4,5].forEach((stage,j)=>{const cards=alternateHands[j];quizzes[stage][0].cards=cards.split(' ');quizzes[stage][0].s='What hand is shown? '+cards;});
+quizzes[1][0].cards=["K♠","K♥","K♦","3♣","3♥"];

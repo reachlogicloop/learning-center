@@ -7,3 +7,4 @@ const quizzes={"1":[{"s":"Which hand wins: A has a pair; B has high card?","a":[
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Which Hand Wins?";
 const conceptExamples=["Hand A has one pair of aces. Hand B has only a king high. One pair beats high card, so A wins.","Look at the example cards above. Say the rule in your own words."];
+

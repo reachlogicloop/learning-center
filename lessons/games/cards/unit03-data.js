@@ -7,3 +7,4 @@ const quizzes={"1":[{"s":"Which rank is higher?","a":["King","Queen","Jack","10"
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Card Ranks";
 const conceptExamples=["Ranks are 2 through 10, then jack, queen, king and ace. Ace is usually high; it can also be low in A-2-3-4-5 straights.","Look at the example cards above. Say the rule in your own words."];
+

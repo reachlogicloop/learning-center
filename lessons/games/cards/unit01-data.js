@@ -7,3 +7,4 @@ const quizzes={"1":[{"s":"What is a deck?","a":["A group of 52 cards","One card"
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Meet the Cards";
 const conceptExamples=["A card has a rank and a suit. A standard deck has 52 cards: 13 ranks in each of four suits.","Look at the example cards above. Say the rule in your own words."];
+

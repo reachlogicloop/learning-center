@@ -7,3 +7,4 @@ const quizzes={"1":[{"s":"How many cards are in the hand we compare?","a":["5","
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Five-Card Poker Basics";
 const conceptExamples=["This module teaches five-card poker hand recognition. There is no betting. A stronger hand rank beats a weaker one.","Look at the example cards above. Say the rule in your own words."];
+

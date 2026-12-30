@@ -7,3 +7,7 @@ const quizzes={"1":[{"s":"What hand is shown? 4♠ 5♠ 6♠ 7♠ 8♠","a":["St
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Straight Flush";
 const conceptExamples=["Straight flush: five consecutive ranks in the same suit.","Look at the example cards above. Say the rule in your own words."];
+
+const alternateHands=["5♣ 6♣ 7♣ 8♣ 9♣","7♦ 8♦ 9♦ 10♦ J♦","9♥ 10♥ J♥ Q♥ K♥"];
+[3,4,5].forEach((stage,j)=>{const cards=alternateHands[j];quizzes[stage][0].cards=cards.split(' ');quizzes[stage][0].s='What hand is shown? '+cards;});
+quizzes[1][0].cards=["4♠","5♠","6♠","7♠","8♠"];

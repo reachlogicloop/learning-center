@@ -7,3 +7,7 @@ const quizzes={"1":[{"s":"What hand is shown? 7♠ 7♥ 7♦ K♣ 2♠","a":["Th
 const lessonIntro="Learn five-card poker for fun. No betting.";
 const conceptTitle="Three of a Kind";
 const conceptExamples=["Three of a kind: three cards share the same rank.","Look at the example cards above. Say the rule in your own words."];
+
+const alternateHands=["9♣ 9♦ 9♠ A♥ 4♣","5♦ 5♣ 5♠ K♥ 2♦","J♣ J♦ J♠ 7♥ 3♣"];
+[3,4,5].forEach((stage,j)=>{const cards=alternateHands[j];quizzes[stage][0].cards=cards.split(' ');quizzes[stage][0].s='What hand is shown? '+cards;});
+quizzes[1][0].cards=["7♠","7♥","7♦","K♣","2♠"];
