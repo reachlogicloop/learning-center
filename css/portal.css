@@ -32,3 +32,5 @@
 #weeklyTime{display:block}#weeklyTimeTitle{font-size:21px;color:#184b95;margin:0 0 8px}#weeklyTimeBody .weekly-time-body{margin-top:0}
 
 .bulk-lessons,.bulk-students{display:grid;gap:8px;margin:14px 0;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}.bulk-lessons h3,.bulk-students h3{grid-column:1/-1;margin:0}.bulk-lessons>button,.bulk-students>button{justify-self:start;grid-column:1/-1}.bulk-lessons .assignment-label,.bulk-students .assignment-label{display:flex;align-items:center;gap:8px;padding:5px 0;white-space:normal}.bulk-lessons{max-height:360px;overflow:auto}.bulk-lessons input,.bulk-students input{width:auto;flex:none}.plan-table td.completed{color:#17673b;font-weight:700}
+
+.module-card[data-theme="cards"]{--module-accent:#7c2d12;--module-tint:#fff7ed;--module-edge:#fed7aa}

@@ -22,7 +22,7 @@ self.addEventListener('fetch',event=>{
   const req=event.request,url=new URL(req.url);
   if(req.method!=='GET'||url.origin!==root.origin||!url.pathname.startsWith(root.pathname))return;
   const path=url.pathname.slice(root.pathname.length);
-  const unit=path.match(/^lessons\/(reading\/(?:safety|daily-living|cooking|technology|community)|conversation\/intermediate|social\/communication|math\/(?:time|vocational|money)|chess\/checkmate|piano\/music)\/unit(\d{2,3})\.html$/);
+  const unit=path.match(/^lessons\/(reading\/(?:safety|daily-living|cooking|technology|community)|conversation\/intermediate|social\/communication|math\/(?:time|vocational|money)|games\/cards|chess\/checkmate|piano\/music)\/unit(\d{2,3})\.html$/);
   if((path==='offline.html' && req.mode==='navigate')||url.search==='?safetyPack=1'){
     event.respondWith(packed(path).then(hit=>hit||fetch(req)));
   }else if(req.mode==='navigate'&&(!path||path==='index.html'||unit)){
